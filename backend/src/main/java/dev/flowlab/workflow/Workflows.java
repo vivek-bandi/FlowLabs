@@ -1,0 +1,85 @@
+package dev.flowlab.workflow;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.flowlab.api.*;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.io.IOException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.*;
+
+@Service
+public class Workflows {
+    private final JdbcClient db;
+    private final Validation validation;
+    private final JsonNode payment;
+
+    public Workflows(JdbcClient db, Validation validation) throws IOException {
+        this.db = db;
+        this.validation = validation;
+        try (var stream = getClass().getResourceAsStream("/contracts/fixtures/payment/workflow.json")) {
+            payment = Contract.JSON.readTree(stream).get("definition");
+        }
+    }
+    public record Snapshot(UUID id,String name,long revision,JsonNode definition) {}
+    public record Saved(Snapshot snapshot,String createdAt,String updatedAt) {}
+    private Saved row(ResultSet r,int index) throws SQLException {
+        return new Saved(new Snapshot(r.getObject("id",UUID.class),r.getString("name"),r.getLong("revision"),
+                Contract.object(r.getString("definition"))),r.getTimestamp("created_at").toInstant().toString(),
+                r.getTimestamp("updated_at").toInstant().toString());
+    }
+    public Saved get(UUID id,boolean lock) {
+        return db.sql("select * from workflows where id=?" + (lock ? " for share" : ""))
+                .param(id).query(this::row).optional().orElseThrow(Workflows::missing);
+    }
+    public ObjectNode view(Saved saved) {
+        ObjectNode doc = Contract.JSON.valueToTree(saved.snapshot());
+        doc.put("createdAt",saved.createdAt()).put("updatedAt",saved.updatedAt());
+        doc.set("validation",Contract.JSON.valueToTree(validation.check(saved.snapshot().definition()).report()));
+        return doc;
+    }
+    public List<?> list() {
+        return db.sql("""
+                select id, name, revision, updated_at, jsonb_array_length(definition->'nodes') as count
+                from workflows order by updated_at desc, id desc
+                """).query((r,i) -> Map.of("id",r.getObject("id"),"name",r.getString("name"),"revision",r.getLong("revision"),
+                "updatedAt",r.getTimestamp("updated_at").toInstant().toString(),"nodeCount",r.getInt("count"))).list();
+    }
+    public Saved create(String name,String example) {
+        var definition = example == null ? Contract.object("{\"schemaVersion\":1,\"nodes\":[],\"edges\":[]}") : payment;
+        return insert(name,definition);
+    }
+    private Saved insert(String name, JsonNode definition) {
+        return db.sql("insert into workflows(id,name,definition) values(?,?,?::jsonb) returning *")
+                .params(UUID.randomUUID(),name,definition.toString()).query(this::row).single();
+    }
+    @Transactional
+    public Saved save(UUID id,JsonNode data) {
+        var checked = validation.check(data.get("definition"));
+        if (!checked.structure().isEmpty()) throw Problem.invalid(checked.structure());
+        return db.sql("""
+                update workflows set name=?,definition=?::jsonb,revision=revision+1,updated_at=clock_timestamp()
+                where id=? and revision=? returning *
+                """).params(data.get("name").asText(),data.get("definition").toString(),id,data.get("expectedRevision").asLong())
+                .query(this::row).optional().orElseThrow(() -> conflictOrMissing(id));
+    }
+    @Transactional
+    public Saved duplicate(UUID id,long revision) {
+        var saved = get(id,true).snapshot();
+        if (saved.revision()!=revision) throw Problem.stale();
+        return insert(saved.name()+" (copy)",saved.definition());
+    }
+    @Transactional
+    public void delete(UUID id,long revision) {
+        if (db.sql("delete from workflows where id=? and revision=?").params(id,revision).update()==0)
+            throw conflictOrMissing(id);
+    }
+    private Problem conflictOrMissing(UUID id) {
+        get(id,false);
+        return Problem.stale();
+    }
+    public static Problem missing() { return new Problem(404,"WORKFLOW_NOT_FOUND","Workflow no longer exists."); }
+}

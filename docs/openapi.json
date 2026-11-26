@@ -24,7 +24,7 @@
       },
       "post": {
         "operationId": "createWorkflow",
-        "summary": "Create a revision 1 editable copy of the payment example.",
+        "summary": "Create an empty draft or an editable payment example at revision 1.",
         "requestBody": {
           "required": true,
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateWorkflow"}}}
@@ -41,6 +41,36 @@
       }
     },
     "/workflows/{id}": {
+      "delete": {
+        "operationId": "deleteWorkflow",
+        "summary": "Remove the editable draft and retain its runs.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expectedRevision",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
       "parameters": [
         {
           "name": "id",
@@ -133,6 +163,74 @@
         }
       }
     },
+    "/workflows/{id}/duplicate": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "duplicateWorkflow",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Workflow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/runs": {
+      "get": {
+        "operationId": "listRuns",
+        "summary": "List retained run summaries by descending creation time and ID.",
+        "responses": {
+          "200": {
+            "description": "Run history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/runs/{id}": {
       "parameters": [
         {
@@ -157,6 +255,61 @@
   },
   "components": {
     "schemas": {
+      "RevisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "RunSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "workflowId",
+          "workflowName",
+          "revision",
+          "status",
+          "virtualDurationMs",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowName": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "virtualDurationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Status": {"type": "string", "enum": ["succeeded", "failed"]},
       "Duration": {"type": "integer", "minimum": 0, "maximum": 86400000},
       "Value": {
@@ -371,7 +524,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {"name": {"type": "string", "pattern": "\\S"}, "exampleId": {"const": "payment-processing"}},
-        "required": ["name", "exampleId"]
+        "required": ["name"]
       },
       "SaveWorkflow": {
         "type": "object",
