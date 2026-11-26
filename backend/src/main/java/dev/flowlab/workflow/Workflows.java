@@ -15,13 +15,18 @@ import java.util.*;
 public class Workflows {
     private final JdbcClient db;
     private final Validation validation;
-    private final JsonNode payment;
+    private final Map<String,JsonNode> examples = new HashMap<>();
 
     public Workflows(JdbcClient db, Validation validation) throws IOException {
         this.db = db;
         this.validation = validation;
         try (var stream = getClass().getResourceAsStream("/contracts/fixtures/payment/workflow.json")) {
-            payment = Contract.JSON.readTree(stream).get("definition");
+            examples.put("payment-processing", Contract.JSON.readTree(stream).get("definition"));
+        }
+        for (var key : List.of("order-processing","notification-delivery","user-registration","document-approval")) {
+            try (var stream = getClass().getResourceAsStream("/examples/" + key + ".json")) {
+                examples.put(key, Contract.JSON.readTree(stream));
+            }
         }
     }
     public record Snapshot(UUID id,String name,long revision,JsonNode definition) {}
@@ -49,7 +54,7 @@ public class Workflows {
                 "updatedAt",r.getTimestamp("updated_at").toInstant().toString(),"nodeCount",r.getInt("count"))).list();
     }
     public Saved create(String name,String example) {
-        var definition = example == null ? Contract.object("{\"schemaVersion\":1,\"nodes\":[],\"edges\":[]}") : payment;
+        var definition = example == null ? Contract.object("{\"schemaVersion\":1,\"nodes\":[],\"edges\":[]}") : examples.get(example);
         return insert(name,definition);
     }
     private Saved insert(String name, JsonNode definition) {

@@ -1,0 +1,30 @@
+services:
+  database:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: flowlab
+      POSTGRES_USER: flowlab_owner
+      POSTGRES_PASSWORD: ${FLOWLAB_OWNER_PASSWORD:?Set FLOWLAB_OWNER_PASSWORD in .env}
+      FLOWLAB_APP_PASSWORD: ${FLOWLAB_APP_PASSWORD:?Set FLOWLAB_APP_PASSWORD in .env}
+    volumes:
+      - flowlab-data:/var/lib/postgresql/data
+      - ./infrastructure/init-db.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowlab_owner -d flowlab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  studio:
+    build: .
+    environment:
+      FLOWLAB_DB_URL: jdbc:postgresql://database:5432/flowlab
+      FLOWLAB_BIND: 0.0.0.0
+      FLOWLAB_OWNER_PASSWORD: ${FLOWLAB_OWNER_PASSWORD}
+      FLOWLAB_APP_PASSWORD: ${FLOWLAB_APP_PASSWORD}
+    ports:
+      - "127.0.0.1:${FLOWLAB_PORT:-8080}:8080"
+    depends_on:
+      database:
+        condition: service_healthy
+volumes:
+  flowlab-data:

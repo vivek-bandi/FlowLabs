@@ -24,7 +24,7 @@
       },
       "post": {
         "operationId": "createWorkflow",
-        "summary": "Create an empty draft or an editable payment example at revision 1.",
+        "summary": "Create an empty draft or an editable example at revision 1.",
         "requestBody": {
           "required": true,
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateWorkflow"}}}
@@ -523,7 +523,7 @@
       "CreateWorkflow": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {"name": {"type": "string", "pattern": "\\S"}, "exampleId": {"const": "payment-processing"}},
+        "properties": {"name": {"type": "string", "pattern": "\\S"}, "exampleId": {"type": "string", "enum": ["payment-processing","order-processing","notification-delivery","user-registration","document-approval"]}},
         "required": ["name"]
       },
       "SaveWorkflow": {

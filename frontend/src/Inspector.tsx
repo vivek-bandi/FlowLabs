@@ -1,0 +1,292 @@
+import { useState } from "react";
+import { Trash2, Unplug } from "lucide-react";
+import { KindIcon } from "./shared";
+import {
+  labels,
+  parseFields,
+  ports,
+  type Config,
+  type Graph,
+  type GraphNode,
+} from "./model";
+
+export function JsonField({
+  label,
+  value,
+  onValid,
+  onError,
+}: {
+  label: string;
+  value: object;
+  onValid: (v: ReturnType<typeof parseFields>) => void;
+  onError: (s: string) => void;
+}) {
+  const [text, setText] = useState(() => JSON.stringify(value, null, 2)),
+    [invalid, setInvalid] = useState("");
+  return (
+    <label>
+      {label}
+      <textarea
+        spellCheck={false}
+        value={text}
+        aria-invalid={!!invalid}
+        onChange={(e) => {
+          setText(e.target.value);
+          try {
+            const fields = parseFields(e.target.value);
+            onValid(fields);
+            setInvalid("");
+            onError("");
+          } catch {
+            const s =
+              "Enter a JSON object with text, integer, or boolean values.";
+            setInvalid(s);
+            onError(s);
+          }
+        }}
+      />
+      {invalid && <small role="alert">{invalid}</small>}
+    </label>
+  );
+}
+interface Props {
+  node: GraphNode;
+  graph: Graph;
+  update: (node: GraphNode) => void;
+  remove: () => void;
+  connect: (source: string, port: string, target: string) => void;
+  disconnect: (id: string) => void;
+  error: (s: string) => void;
+}
+export function Inspector({
+  node,
+  graph,
+  update,
+  remove,
+  connect,
+  disconnect,
+  error,
+}: Props) {
+  const c = node.config;
+  const set = (patch: Partial<Config>) =>
+    update({ ...node, config: { ...c, ...patch } });
+  return (
+    <>
+      <div className="inspector-heading">
+        <KindIcon kind={node.type} />
+        <strong>{labels[node.type]} properties</strong>
+      </div>
+      <label>
+        Node label
+        <input
+          value={node.label}
+          onChange={(e) => update({ ...node, label: e.target.value })}
+        />
+      </label>
+      {(node.type === "action" || node.type === "delay") && (
+        <label>
+          Duration (ms)
+          <input
+            type="number"
+            min="0"
+            max="86400000"
+            step="1"
+            value={c.durationMs ?? ""}
+            onChange={(e) =>
+              set({
+                durationMs:
+                  e.target.value === "" ? undefined : Number(e.target.value),
+              })
+            }
+          />
+        </label>
+      )}
+      {node.type === "action" && (
+        <>
+          <label>
+            Action outcome
+            <select
+              value={c.outcome ?? ""}
+              onChange={(e) =>
+                set({ outcome: e.target.value as Config["outcome"] })
+              }
+            >
+              <option value="" disabled>
+                Choose outcome
+              </option>
+              <option value="succeeded">Succeed</option>
+              <option value="failed">Fail</option>
+            </select>
+          </label>
+          {c.outcome === "failed" && (
+            <label>
+              Failure message
+              <input
+                value={c.failureMessage ?? ""}
+                onChange={(e) =>
+                  set({ failureMessage: e.target.value || undefined })
+                }
+              />
+            </label>
+          )}
+          <JsonField
+            label="Fixed output"
+            value={c.output ?? {}}
+            onValid={(output) => set({ output })}
+            onError={error}
+          />
+        </>
+      )}
+      {node.type === "condition" && (
+        <>
+          <label>
+            Read from
+            <select
+              value={
+                c.source?.kind === "action"
+                  ? "action:" + c.source.nodeId
+                  : "input"
+              }
+              onChange={(e) =>
+                set({
+                  source:
+                    e.target.value === "input"
+                      ? { kind: "input" }
+                      : { kind: "action", nodeId: e.target.value.slice(7) },
+                })
+              }
+            >
+              <option value="input">Run input</option>
+              {graph.nodes
+                .filter((n) => n.type === "action")
+                .map((n) => (
+                  <option key={n.id} value={"action:" + n.id}>
+                    {n.label} output
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Field name
+            <input
+              value={c.field ?? ""}
+              onChange={(e) => set({ field: e.target.value || undefined })}
+            />
+          </label>
+          <label>
+            Comparison
+            <select
+              value={c.operator ?? "eq"}
+              onChange={(e) =>
+                set({ operator: e.target.value as Config["operator"] })
+              }
+            >
+              {Object.entries({
+                eq: "Equals",
+                ne: "Does not equal",
+                lt: "Less than",
+                lte: "Less than or equal",
+                gt: "Greater than",
+                gte: "Greater than or equal",
+              }).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Value type
+            <select
+              value={typeof (c.literal ?? true)}
+              onChange={(e) =>
+                set({
+                  literal:
+                    e.target.value === "boolean"
+                      ? true
+                      : e.target.value === "number"
+                        ? 0
+                        : "",
+                })
+              }
+            >
+              <option value="boolean">Boolean</option>
+              <option value="string">Text</option>
+              <option value="number">Integer</option>
+            </select>
+          </label>
+          <label>
+            Compare with
+            {typeof (c.literal ?? true) === "boolean" ? (
+              <select
+                value={String(c.literal ?? true)}
+                onChange={(e) => set({ literal: e.target.value === "true" })}
+              >
+                <option>true</option>
+                <option>false</option>
+              </select>
+            ) : (
+              <input
+                type={typeof c.literal === "number" ? "number" : "text"}
+                value={String(c.literal ?? "")}
+                onChange={(e) =>
+                  set({
+                    literal:
+                      typeof c.literal === "number"
+                        ? Number(e.target.value)
+                        : e.target.value,
+                  })
+                }
+              />
+            )}
+          </label>
+        </>
+      )}
+      {ports(node.type).length > 0 && (
+        <div className="subsection">
+          <h3>Connections</h3>
+          {ports(node.type).map((port) => {
+            const edge = graph.edges.find(
+              (e) => e.source === node.id && e.sourcePort === port,
+            );
+            return (
+              <label key={port}>
+                {port} output
+                <div className="inline">
+                  <select
+                    aria-label={port + " destination"}
+                    value={edge?.target ?? ""}
+                    onChange={(e) => connect(node.id, port, e.target.value)}
+                    disabled={!!edge}
+                  >
+                    <option value="">Choose node…</option>
+                    {graph.nodes
+                      .filter((n) => n.type !== "start" && n.id !== node.id)
+                      .map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.label}
+                        </option>
+                      ))}
+                  </select>
+                  {edge && (
+                    <button
+                      className="icon-btn"
+                      aria-label={"Disconnect " + port}
+                      onClick={() => disconnect(edge.id)}
+                    >
+                      <Unplug />
+                    </button>
+                  )}
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      <button className="text-danger" onClick={remove}>
+        <Trash2 />
+        Remove node
+      </button>
+    </>
+  );
+}

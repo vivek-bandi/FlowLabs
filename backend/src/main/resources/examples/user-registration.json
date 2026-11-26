@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Start",
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "config": {}
+    },
+    {
+      "id": "check",
+      "type": "action",
+      "label": "Inspect registration",
+      "position": {
+        "x": 215,
+        "y": 100
+      },
+      "config": {
+        "durationMs": 50,
+        "outcome": "succeeded",
+        "output": {
+          "verified": false
+        }
+      }
+    },
+    {
+      "id": "branch",
+      "type": "condition",
+      "label": "Already verified?",
+      "position": {
+        "x": 430,
+        "y": 100
+      },
+      "config": {
+        "source": {
+          "kind": "action",
+          "nodeId": "check"
+        },
+        "field": "verified",
+        "operator": "eq",
+        "literal": true
+      }
+    },
+    {
+      "id": "yes",
+      "type": "end",
+      "label": "Account active",
+      "position": {
+        "x": 685,
+        "y": 0
+      },
+      "config": {}
+    },
+    {
+      "id": "no",
+      "type": "end",
+      "label": "Pending verification",
+      "position": {
+        "x": 685,
+        "y": 215
+      },
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-next",
+      "source": "start",
+      "sourcePort": "next",
+      "target": "check"
+    },
+    {
+      "id": "check-next",
+      "source": "check",
+      "sourcePort": "next",
+      "target": "branch"
+    },
+    {
+      "id": "branch-true",
+      "source": "branch",
+      "sourcePort": "true",
+      "target": "yes"
+    },
+    {
+      "id": "branch-false",
+      "source": "branch",
+      "sourcePort": "false",
+      "target": "no"
+    }
+  ]
+}
