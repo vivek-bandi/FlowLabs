@@ -1,0 +1,103 @@
+package dev.flowlab.simulation;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.*;
+import dev.flowlab.workflow.Graph;
+import java.util.HashMap;
+import java.util.Map;
+
+/** A fresh execution context owns all state for one validated graph. */
+public final class Engine {
+    private final ArrayNode trace = JsonNodeFactory.instance.arrayNode();
+    private final Map<String, ObjectNode> outputs = new HashMap<>();
+    private long clock;
+
+    public record Result(String engineVersion, String status, long virtualDurationMs, ArrayNode trace) {}
+    public static Result execute(Graph graph, ObjectNode input, String failActionId) {
+        return new Engine().walk(graph, input, failActionId);
+    }
+
+    private ObjectNode event(String type) {
+        int sequence = trace.size();
+        return trace.addObject().put("seq", sequence).put("atMs", clock).put("type", type);
+    }
+
+    private Result finish(String status) {
+        event("run_finished").put("status", status);
+        return new Result("1", status, clock, trace);
+    }
+
+    private Result walk(Graph graph, ObjectNode input, String failActionId) {
+        var nodes = new HashMap<String, Graph.Node>();
+        var outgoing = new HashMap<String, Map<String, Graph.Edge>>();
+        graph.nodes().forEach(node -> nodes.put(node.id(), node));
+        graph.edges().forEach(edge -> outgoing.computeIfAbsent(edge.source(), k -> new HashMap<>())
+                .put(edge.sourcePort(), edge));
+        var node = graph.nodes().stream().filter(n -> n.type().equals("start")).findFirst().orElseThrow();
+        event("run_started");
+        for (int visit = 0; visit < 100; visit++) {
+            var config = node.config();
+            event("node_entered").put("nodeId", node.id());
+            long duration = config.path("durationMs").asLong(0);
+            clock += duration;
+            var result = event("node_completed").put("nodeId", node.id()).put("durationMs", duration);
+            String port = "next";
+            switch (node.type()) {
+                case "end" -> { return finish("succeeded"); }
+                case "action" -> {
+                    if (node.id().equals(failActionId))
+                        return fail(result, "FORCED_ACTION_FAILURE", "Action failure forced for this run.");
+                    if (config.path("outcome").asText().equals("failed"))
+                        return fail(result, "ACTION_FAILED", config.path("failureMessage").asText());
+                    ObjectNode output = (ObjectNode) config.get("output");
+                    if (output == null) output = JsonNodeFactory.instance.objectNode();
+                    outputs.put(node.id(), output);
+                    result.set("output", output);
+                }
+                case "condition" -> {
+                    var evidence = config.deepCopy();
+                    var source = config.path("source");
+                    var fields = source.path("kind").asText().equals("input") ? input : outputs.get(source.path("nodeId").asText());
+                    result.set("condition", evidence);
+                    if (fields == null) return fail(result, "OUTPUT_UNAVAILABLE", "Source action has no output on this path.");
+                    var observed = fields.get(config.path("field").asText());
+                    if (observed == null) return fail(result, "FIELD_MISSING", "The selected field is missing.");
+                    evidence.set("observed", observed);
+                    var literal = config.get("literal");
+                    if (observed.getNodeType() != literal.getNodeType())
+                        return fail(result, "TYPE_MISMATCH", "Observed value and literal have different types.");
+                    boolean matched = compare(observed, config.path("operator").asText(), literal);
+                    evidence.put("result", matched);
+                    result.remove("condition");
+                    result.set("decision", evidence);
+                    port = Boolean.toString(matched);
+                }
+                case "start", "delay" -> { }
+                default -> throw new IllegalStateException("Unexpected validated node type");
+            }
+            var edge = outgoing.get(node.id()).get(port);
+            result.put("edgeId", edge.id());
+            node = nodes.get(edge.target());
+        }
+        throw new IllegalStateException("Validated graph exceeded visit limit");
+    }
+
+    private Result fail(ObjectNode result, String code, String message) {
+        result.put("type", "node_failed").putObject("error").put("code", code).put("message", message);
+        return finish("failed");
+    }
+
+    private static boolean compare(JsonNode observed, String operator, JsonNode literal) {
+        int order = observed.isNumber() ? observed.decimalValue().compareTo(literal.decimalValue())
+                : (observed.equals(literal) ? 0 : 1);
+        return switch (operator) {
+            case "eq" -> order == 0;
+            case "ne" -> order != 0;
+            case "lt" -> order < 0;
+            case "lte" -> order <= 0;
+            case "gt" -> order > 0;
+            case "gte" -> order >= 0;
+            default -> throw new IllegalStateException("Unexpected validated operator");
+        };
+    }
+}
