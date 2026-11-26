@@ -1,0 +1,56 @@
+# FlowLab
+
+Design a workflow on a canvas, run it on a virtual clock and inspect the evidence behind each branch. FlowLab is a local, single-user studio. Simulated actions use configured values and never contact payment providers or other services.
+
+## Start locally
+
+Install Docker with Compose and start the Docker engine. From the repository root, copy `.env.example` to `.env` on a fresh checkout and fill in two different passwords. Set them before the first database startup. Keep the file private. The same values must be available when the existing volume restarts.
+
+```sh
+docker compose up --build -d
+```
+
+Open [the workflow library](http://localhost:8080). The first build downloads Java and Node dependencies. The database uses a named volume and the studio binds to loopback. Set `FLOWLAB_PORT` in `.env` to choose another port. Use `docker compose logs studio` to inspect startup and `docker compose stop` to stop the application while keeping its data.
+
+## Inspect a payment
+
+1. Choose **Use payment example**, give the copy a name, and create it. Click **Run simulation**. Select **Authorization approved?** to see the observed field, comparison and selected branch.
+2. Open the current workflow. In **Run setup**, select **Authorize payment** under **Force action failure**, then run. The failed action consumes 120 virtual milliseconds.
+3. Open the current workflow again. Select **Authorize payment**, set its fixed output to `{"approved":false}`, and save. Run to reach **Payment declined**. The trace records a successfully simulated decline.
+4. Open **Run history** to revisit each revision. Deleting the editable workflow keeps all three snapshots and their recorded inputs.
+
+Use **New workflow** for a blank canvas or another example. Drag or click palette nodes. Connect handles or select a destination in the inspector. Select a node or edge to remove it. Edit the workflow name in the editor header. Save incomplete drafts and use **Check** to locate readiness issues. Run saves pending edits before executing.
+
+## Develop and verify
+
+The Compose build packages the Vite frontend inside the Spring Boot JAR. For frontend development against the running application, use `cd frontend && npm ci && npm run dev`. Vite proxies requests to port 8080. Native builds require Node 24 and Java 21. On macOS set `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` before invoking Maven.
+
+```sh
+node --test tests/contracts.test.mjs
+(cd backend && ./mvnw verify)
+(cd frontend && npm ci && npm test && npm run build)
+```
+
+Backend integration tests start an isolated PostgreSQL instance using Testcontainers. Docker must be available. For browser verification, start a **test** Compose project on a separate port to keep generated QA runs out of your library.
+
+```sh
+FLOWLAB_PORT=18101 docker compose -p flowlab-check up --build -d
+cd frontend
+npx playwright install chromium
+FLOWLAB_URL=http://localhost:18101 npm run e2e
+```
+
+With installed Google Chrome, use `CHROME_CHANNEL=chrome` in the browser test environment. The browser tests create uniquely named workflows and retained runs in the target database.
+
+## Repository
+
+| Directory | Responsibility |
+| --- | --- |
+| `frontend/` | Strict TypeScript editor, React Flow canvas, library, replay, history, Vitest and Playwright checks |
+| `backend/` | Java 21 application, graph validation, deterministic engine, JDBC persistence, Flyway migration and integration tests |
+| `docs/` | Architecture, execution rules, OpenAPI contract, payment fixtures and milestones |
+| `infrastructure/` | PostgreSQL application-role initialization |
+| `tests/` | Dependency-free contract and fixture checks |
+| `.github/workflows/` | Build, database and browser verification |
+
+Graphs support up to 100 nodes and 200 edges with one active execution path. Inputs and outputs are flat scalar objects. History is retained locally and listed without pagination. Public hosting, authentication, collaboration, parallel execution, retries, outbound integrations and workflow-version comparison remain outside this release.

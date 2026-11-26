@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DatabaseTest {
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
+            .withTmpFs(Map.of("/var/lib/postgresql/data", "rw"));
     static final String appPassword = UUID.randomUUID().toString();
     @DynamicPropertySource static void database(DynamicPropertyRegistry props) throws Exception {
         postgres.start();

@@ -41,3 +41,9 @@ This bounded synchronous transaction trades a short write delay on the source wo
 Use a same-origin application, loopback binding, private PostgreSQL, environment-supplied configuration and synthetic data. Validate host and mutation origin, escape displayed values and omit input and trace contents from routine logs. Apply the limits in [execution semantics](execution-semantics.md) before simulation. Document local retention and startup when Compose ships. Public hosting needs a separate authentication, isolation, retention and operational review.
 
 Keep the top-level frontend and backend modules feature-oriented. Keep fixtures and design records in `docs/`, CI in `.github/workflows/`, and the eventual Compose entry point at the root. Advanced playback, cursor pagination, extra templates, dark mode and advanced keyboard graph editing follow the core experience. Distributed infrastructure and real service integrations have no role in the initial runtime.
+
+## Initial release implementation
+
+The OpenAPI document now includes draft creation without an example, all five example IDs, revision-checked duplication and deletion, and a retained run-summary list. The library filters local summaries in the browser. Spring reads the bundled schema for request validation. JDBC and explicit PostgreSQL transactions implement the storage rules above. Backend compact serialization determines JSON subdocument sizes consistently across save and execution. The total request cap is measured on inbound bytes.
+
+Compose serves the built editor from the same Spring application. The frontend uses component state, a typed fetch client and scoped CSS. The current interactions fit those tools without a global state library or a generated transport layer.

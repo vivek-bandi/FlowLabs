@@ -8,4 +8,4 @@
 | 4. Extend history and debugging | Browse historical runs and inspect their snapshots across workflows. Refine run configuration and executed-path inspection. | Verify current and historical canvases diverge correctly after a graph change and that a deleted source leaves its retained runs discoverable. |
 | 5. Qualify V0.1 | Expand examples, themes, accessibility and playback in response to review of the working core. Add CI checks and finish local startup and retention guidance. | Qualify the approved V0.1 journeys through the normal UI. Decide on cursor pagination when measured listing needs justify it. |
 
-At every gate report changed files, decisions, dependencies, exact verification commands and observed results, unresolved issues and the recommended next increment. Begin the next milestone only after review. These milestones authorize work individually. They do not pre-authorize a public deployment.
+The owner approved delivery of milestones 2–5 as a sequence of locally verified commits. See the README for the implemented release and verification commands.

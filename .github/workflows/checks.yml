@@ -1,0 +1,26 @@
+name: Verify FlowLab
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: node --test tests/contracts.test.mjs
+      - run: cd backend && ./mvnw -B verify
+      - run: cd frontend && npm ci && npm test && npm run build && npx playwright install --with-deps chromium
+      - name: Start local studio
+        run: |
+          printf 'FLOWLAB_OWNER_PASSWORD=%s\nFLOWLAB_APP_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
+          docker compose up --build -d
+          curl --retry 30 --retry-all-errors --retry-delay 1 --fail http://localhost:8080/api/v1/workflows
+      - run: cd frontend && npm run e2e
