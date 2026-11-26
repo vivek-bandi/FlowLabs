@@ -1,0 +1,56 @@
+{
+  "id": "e20bd0c3-5fc8-452f-afc1-161835e8a401",
+  "name": "Payment processing",
+  "revision": 1,
+  "definition": {
+    "schemaVersion": 1,
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "label": "Start",
+        "position": {"x": 0, "y": 100},
+        "config": {}
+      },
+      {
+        "id": "authorize",
+        "type": "action",
+        "label": "Authorize payment",
+        "position": {"x": 220, "y": 100},
+        "config": {"durationMs": 120, "outcome": "succeeded", "output": {"approved": true}}
+      },
+      {
+        "id": "decision",
+        "type": "condition",
+        "label": "Authorization approved?",
+        "position": {"x": 460, "y": 100},
+        "config": {
+          "source": {"kind": "action", "nodeId": "authorize"},
+          "field": "approved",
+          "operator": "eq",
+          "literal": true
+        }
+      },
+      {
+        "id": "approved",
+        "type": "end",
+        "label": "Payment approved",
+        "position": {"x": 740, "y": 0},
+        "config": {}
+      },
+      {
+        "id": "declined",
+        "type": "end",
+        "label": "Payment declined",
+        "position": {"x": 740, "y": 200},
+        "config": {}
+      }
+    ],
+    "edges": [
+      {"id": "begin", "source": "start", "sourcePort": "next", "target": "authorize"},
+      {"id": "check", "source": "authorize", "sourcePort": "next", "target": "decision"},
+      {"id": "approve", "source": "decision", "sourcePort": "true", "target": "approved"},
+      {"id": "decline", "source": "decision", "sourcePort": "false", "target": "declined"}
+    ]
+  }
+}

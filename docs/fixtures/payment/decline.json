@@ -1,0 +1,10 @@
+{
+  "workflowId": "e20bd0c3-5fc8-452f-afc1-161835e8a401",
+  "savedEdit": {"nodeId": "authorize", "output": {"approved": false}},
+  "request": {
+    "runId": "e20bd0c3-5fc8-452f-afc1-161835e8a403",
+    "expectedRevision": 2,
+    "input": {"orderId": "order-001", "amountMinor": 4200}
+  },
+  "expectedTrace": "decline.trace.json"
+}

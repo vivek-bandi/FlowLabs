@@ -1,0 +1,10 @@
+{
+  "workflowId": "e20bd0c3-5fc8-452f-afc1-161835e8a401",
+  "request": {
+    "runId": "e20bd0c3-5fc8-452f-afc1-161835e8a404",
+    "expectedRevision": 1,
+    "input": {"orderId": "order-001", "amountMinor": 4200},
+    "failActionId": "authorize"
+  },
+  "expectedTrace": "forced-failure.trace.json"
+}

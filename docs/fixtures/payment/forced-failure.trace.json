@@ -1,0 +1,27 @@
+{
+  "engineVersion": "1",
+  "status": "failed",
+  "virtualDurationMs": 120,
+  "trace": [
+    {"seq": 0, "atMs": 0, "type": "run_started"},
+    {"seq": 1, "atMs": 0, "type": "node_entered", "nodeId": "start"},
+    {
+      "seq": 2,
+      "atMs": 0,
+      "type": "node_completed",
+      "nodeId": "start",
+      "durationMs": 0,
+      "edgeId": "begin"
+    },
+    {"seq": 3, "atMs": 0, "type": "node_entered", "nodeId": "authorize"},
+    {
+      "seq": 4,
+      "atMs": 120,
+      "type": "node_failed",
+      "nodeId": "authorize",
+      "durationMs": 120,
+      "error": {"code": "FORCED_ACTION_FAILURE", "message": "Action failure forced for this run."}
+    },
+    {"seq": 5, "atMs": 120, "type": "run_finished", "status": "failed"}
+  ]
+}

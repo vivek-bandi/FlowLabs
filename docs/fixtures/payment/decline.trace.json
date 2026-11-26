@@ -1,0 +1,47 @@
+{
+  "engineVersion": "1",
+  "status": "succeeded",
+  "virtualDurationMs": 120,
+  "trace": [
+    {"seq": 0, "atMs": 0, "type": "run_started"},
+    {"seq": 1, "atMs": 0, "type": "node_entered", "nodeId": "start"},
+    {
+      "seq": 2,
+      "atMs": 0,
+      "type": "node_completed",
+      "nodeId": "start",
+      "durationMs": 0,
+      "edgeId": "begin"
+    },
+    {"seq": 3, "atMs": 0, "type": "node_entered", "nodeId": "authorize"},
+    {
+      "seq": 4,
+      "atMs": 120,
+      "type": "node_completed",
+      "nodeId": "authorize",
+      "durationMs": 120,
+      "edgeId": "check",
+      "output": {"approved": false}
+    },
+    {"seq": 5, "atMs": 120, "type": "node_entered", "nodeId": "decision"},
+    {
+      "seq": 6,
+      "atMs": 120,
+      "type": "node_completed",
+      "nodeId": "decision",
+      "durationMs": 0,
+      "edgeId": "decline",
+      "decision": {
+        "source": {"kind": "action", "nodeId": "authorize"},
+        "field": "approved",
+        "operator": "eq",
+        "literal": true,
+        "observed": false,
+        "result": false
+      }
+    },
+    {"seq": 7, "atMs": 120, "type": "node_entered", "nodeId": "declined"},
+    {"seq": 8, "atMs": 120, "type": "node_completed", "nodeId": "declined", "durationMs": 0},
+    {"seq": 9, "atMs": 120, "type": "run_finished", "status": "succeeded"}
+  ]
+}
