@@ -50,3 +50,5 @@ Guard execution at 100 node visits as a backstop. A violated internal invariant 
 | Forced failure | Revision 1, force `authorize` | Start → Authorize payment. Failure at 120 ms. No published output, decision or End visit. |
 
 The revision 1 forced-failure case is an independent scenario against that saved revision. To demonstrate all three as fresh runs in one installation, run approval and failure before saving revision 2. Once revision 2 exists, a fresh revision 1 submission is stale. Retrying a previously recorded revision 1 request still returns its original snapshot.
+
+Both editor and API compare decoded field names. Numeric acceptance uses the exact decimal value before conversion to a browser number. Integral spellings such as 1.20e1 represent 12. Fractional values that would round to an integer are rejected.

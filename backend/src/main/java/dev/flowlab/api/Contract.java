@@ -42,10 +42,24 @@ public class Contract {
             var value = JSON.readTree(bytes);
             if (value == null || !value.isObject() || !safeText(value))
                 throw new Problem(400,"MALFORMED_REQUEST","Expected a JSON object with valid Unicode strings.");
+            normalizeIntegers(value);
             return value;
         } catch (JsonProcessingException e) {
             throw new Problem(400,"MALFORMED_REQUEST","Invalid JSON or duplicate field.");
         }
+    }
+
+    // JSON Schema integer is a mathematical type, independent of decimal spelling.
+    private static void normalizeIntegers(JsonNode value) {
+        if (value instanceof ObjectNode object) {
+            object.fields().forEachRemaining(entry -> {
+                var child=entry.getValue();
+                if (child.isBigDecimal() && child.decimalValue().stripTrailingZeros().scale() <= 0
+                        && child.canConvertToLong()) {
+                    object.put(entry.getKey(),child.longValue());
+                } else normalizeIntegers(child);
+            });
+        } else if (value.isArray()) value.forEach(Contract::normalizeIntegers);
     }
 
     private static boolean safeText(JsonNode node) {

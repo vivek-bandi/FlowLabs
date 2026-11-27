@@ -136,7 +136,7 @@ export function Editor({ initial }: { initial: Workflow }) {
         setInspected(true);
         return;
       }
-      const fields = action === "run" ? parseFields(input) : {};
+      const fields = parseFields(input);
       const current = await persist();
       if (action === "save") {
         setInspected(true);

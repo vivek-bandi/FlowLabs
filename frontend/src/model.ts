@@ -163,22 +163,7 @@ export function newNode(
     config,
   };
 }
-export function parseFields(text: string): Fields {
-  const value: unknown = JSON.parse(text);
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    !Object.values(value).every(
-      (v) =>
-        typeof v === "string" ||
-        typeof v === "boolean" ||
-        Number.isSafeInteger(v),
-    )
-  )
-    throw Error("Use an object with text, boolean, or integer values.");
-  return value as Fields;
-}
+export { parseFields } from "./fields";
 export function message(error: unknown) {
   return error instanceof Error ? error.message : "Request failed.";
 }

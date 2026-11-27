@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Trash2, Unplug } from "lucide-react";
+import {exactInteger} from "./fields";
 import { KindIcon } from "./shared";
 import {
   labels,
@@ -37,9 +38,8 @@ export function JsonField({
             onValid(fields);
             setInvalid("");
             onError("");
-          } catch {
-            const s =
-              "Enter a JSON object with text, integer, or boolean values.";
+          } catch (cause) {
+            const s = cause instanceof Error ? cause.message : "Invalid fields.";
             setInvalid(s);
             onError(s);
           }
@@ -48,6 +48,19 @@ export function JsonField({
       {invalid && <small role="alert">{invalid}</small>}
     </label>
   );
+}
+function IntegerInput({value, duration, change, error}:{value?:number;duration?:boolean;change:(v:number|undefined)=>void;error:(s:string)=>void}){
+  const [raw,setRaw]=useState(String(value??""));
+  return <input inputMode="decimal" value={raw} onChange={event=>{
+    const text=event.target.value;
+    setRaw(text);
+    try {
+      const integer=text===""?undefined:exactInteger(text);
+      if(!duration && integer===undefined) throw Error("Enter an integer.");
+      if(duration && integer!==undefined && (integer<0 || integer>86400000)) throw Error("Duration must be 0–86400000 ms.");
+      change(integer); error("");
+    } catch(cause){error(cause instanceof Error?cause.message:"Invalid integer.")}
+  }}/>;
 }
 interface Props {
   node: GraphNode;
@@ -67,6 +80,11 @@ export function Inspector({
   disconnect,
   error,
 }: Props) {
+  const invalid=useRef(new Map<string,string>());
+  function fieldError(key:string,reason:string){
+    if(reason) invalid.current.set(key,reason); else invalid.current.delete(key);
+    error([...invalid.current.values()].join(" "));
+  }
   const c = node.config;
   const set = (patch: Partial<Config>) =>
     update({ ...node, config: { ...c, ...patch } });
@@ -86,19 +104,7 @@ export function Inspector({
       {(node.type === "action" || node.type === "delay") && (
         <label>
           Duration (ms)
-          <input
-            type="number"
-            min="0"
-            max="86400000"
-            step="1"
-            value={c.durationMs ?? ""}
-            onChange={(e) =>
-              set({
-                durationMs:
-                  e.target.value === "" ? undefined : Number(e.target.value),
-              })
-            }
-          />
+          <IntegerInput duration value={c.durationMs} change={durationMs=>set({durationMs})} error={reason=>fieldError("duration",reason)} />
         </label>
       )}
       {node.type === "action" && (
@@ -133,7 +139,7 @@ export function Inspector({
             label="Fixed output"
             value={c.output ?? {}}
             onValid={(output) => set({ output })}
-            onError={error}
+            onError={reason=>fieldError("output",reason)}
           />
         </>
       )}
@@ -199,7 +205,7 @@ export function Inspector({
             Value type
             <select
               value={typeof (c.literal ?? true)}
-              onChange={(e) =>
+              onChange={(e) => {fieldError("literal","");
                 set({
                   literal:
                     e.target.value === "boolean"
@@ -207,7 +213,7 @@ export function Inspector({
                       : e.target.value === "number"
                         ? 0
                         : "",
-                })
+                });}
               }
             >
               <option value="boolean">Boolean</option>
@@ -225,19 +231,8 @@ export function Inspector({
                 <option>true</option>
                 <option>false</option>
               </select>
-            ) : (
-              <input
-                type={typeof c.literal === "number" ? "number" : "text"}
-                value={String(c.literal ?? "")}
-                onChange={(e) =>
-                  set({
-                    literal:
-                      typeof c.literal === "number"
-                        ? Number(e.target.value)
-                        : e.target.value,
-                  })
-                }
-              />
+            ) : typeof c.literal==="number" ? <IntegerInput value={c.literal} change={literal=>set({literal})} error={reason=>fieldError("literal",reason)} /> : (
+              <input value={String(c.literal??"")} onChange={e=>set({literal:e.target.value})}/>
             )}
           </label>
         </>
