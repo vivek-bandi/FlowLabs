@@ -1351,6 +1351,28 @@
           },
           "status": {
             "$ref": "#/components/schemas/Status"
+          },
+          "pendingEntries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "nodeId": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "nodeId",
+                "branch"
+              ]
+            }
           }
         },
         "required": [

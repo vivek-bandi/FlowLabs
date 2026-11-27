@@ -14,8 +14,11 @@ public class Validation {
     public record Checked(Graph graph, List<Issue> structure, Report report) {}
 
     public Checked check(JsonNode document) {
+        return check(document,document.path("schemaVersion").asInt()==2 ? 2 : 1);
+    }
+    public Checked check(JsonNode document,int version) {
         Contract.limit(document,256 * 1024);
-        var issues = new ArrayList<>(contract.issues("Definition", document));
+        var issues = new ArrayList<>(contract.issues(version,"Definition", document));
         if (!issues.isEmpty()) return checked(null,issues,issues);
         var graph = Contract.JSON.convertValue(document, Graph.class);
         var nodes = new HashMap<String,Graph.Node>();
@@ -34,7 +37,7 @@ public class Validation {
             if (!edgeIds.add(e.id())) issues.add(new Issue("DUPLICATE_ID","Duplicate edge ID.",path,null,e.id()));
             if (!nodes.containsKey(e.target()) || !nodes.containsKey(e.source()))
                 issues.add(new Issue("UNKNOWN_ENDPOINT","Both ends must reference existing nodes.",path,null,e.id()));
-            else if (!Graph.ports(nodes.get(e.source()).type()).contains(e.sourcePort()))
+            else if (!Graph.ports(nodes.get(e.source())).contains(e.sourcePort()))
                 issues.add(new Issue("INVALID_PORT","Source node has no such output.",path + "/sourcePort",null,e.id()));
         }
         if (!issues.isEmpty()) return checked(graph,issues,issues);
@@ -58,12 +61,13 @@ public class Validation {
             if (starts.size()==1 && !reachable.contains(n.id())) issues.add(new Issue("UNREACHABLE","Connect this node to a path from Start.",path,n.id(),null));
             if (n.type().equals("start") && graph.edges().stream().anyMatch(e -> e.target().equals(n.id())))
                 issues.add(new Issue("START_INCOMING","Start cannot have incoming edges.",path,n.id(),null));
-            for (var port : Graph.ports(n.type())) {
+            for (var port : Graph.ports(n)) {
                 long count = graph.edges().stream().filter(e -> e.source().equals(n.id()) && e.sourcePort().equals(port)).count();
                 if (count!=1) issues.add(new Issue("PORT_COUNT","Connect " + port + " to exactly one node.",path,n.id(),null));
             }
             checkConfig(n,nodes,path + "/config",issues);
         }
+        if (version==2 && issues.isEmpty()) issues.addAll(Regions.check(graph,nodes,starts.getFirst()));
         return checked(graph,List.of(),issues);
     }
 
@@ -82,6 +86,7 @@ public class Validation {
         List<String> required = switch (n.type()) {
             case "action" -> c.path("outcome").asText().equals("failed") ? List.of("durationMs","outcome","failureMessage") : List.of("durationMs","outcome");
             case "delay" -> List.of("durationMs");
+            case "fork" -> List.of("joinId","branches");
             case "condition" -> List.of("source","field","operator","literal");
             default -> List.of();
         };

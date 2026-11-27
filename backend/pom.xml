@@ -15,7 +15,7 @@
   <build>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
-      <resource><directory>../docs</directory><targetPath>contracts</targetPath><includes><include>openapi.json</include><include>fixtures/payment/workflow.json</include></includes></resource>
+      <resource><directory>../docs</directory><targetPath>contracts</targetPath><includes><include>openapi*.json</include><include>fixtures/*/workflow.json</include></includes></resource>
     </resources>
     <plugins>
       <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>

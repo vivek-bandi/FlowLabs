@@ -20,7 +20,12 @@ public class Contract {
     private final Map<String, JsonSchema> schemas = new HashMap<>();
 
     public Contract() throws IOException {
-        try (var resource = Contract.class.getResourceAsStream("/contracts/openapi.json")) {
+        loadSchemas(1,"openapi.json");
+        loadSchemas(2,"openapi-v2.json");
+    }
+
+    private void loadSchemas(int version,String filename) throws IOException {
+        try (var resource = Contract.class.getResourceAsStream("/contracts/"+filename)) {
             var components = JSON.readTree(resource).get("components");
             var config = new SchemaValidatorsConfig();
             config.setPathType(PathType.JSON_POINTER);
@@ -30,7 +35,7 @@ public class Contract {
                 var root = JSON.createObjectNode();
                 root.set("components",components);
                 root.put("$ref","#/components/schemas/" + type);
-                schemas.put(type,factory.getSchema(root,config));
+                schemas.put(version+type,factory.getSchema(root,config));
             }
         }
     }
@@ -76,7 +81,10 @@ public class Contract {
     }
 
     public List<Problem.Issue> issues(String type, JsonNode data) {
-        return schemas.get(type).validate(data).stream().map(v -> {
+        return issues(1,type,data);
+    }
+    public List<Problem.Issue> issues(int version,String type,JsonNode data) {
+        return schemas.get(version+type).validate(data).stream().map(v -> {
             String path = v.getInstanceLocation().toString();
             String graphPath = path;
             JsonNode graph = data;
@@ -101,7 +109,10 @@ public class Contract {
         }).sorted(Comparator.comparing(Problem.Issue::path).thenComparing(Problem.Issue::message)).toList();
     }
     public void require(String type, JsonNode data) {
-        var issues = issues(type,data);
+        require(1,type,data);
+    }
+    public void require(int version,String type,JsonNode data) {
+        var issues = issues(version,type,data);
         if (!issues.isEmpty()) throw Problem.invalid(issues);
     }
     public static void limit(JsonNode value,int bytes) {
