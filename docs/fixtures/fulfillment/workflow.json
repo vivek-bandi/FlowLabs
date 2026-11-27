@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 2,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Start",
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "config": {}
+    },
+    {
+      "id": "prepare",
+      "type": "action",
+      "label": "Prepare order",
+      "position": {
+        "x": 200,
+        "y": 100
+      },
+      "config": {
+        "durationMs": 20,
+        "outcome": "succeeded"
+      }
+    },
+    {
+      "id": "dispatch",
+      "type": "fork",
+      "label": "Dispatch checks",
+      "position": {
+        "x": 400,
+        "y": 100
+      },
+      "config": {
+        "joinId": "ready",
+        "branches": [
+          "inventory",
+          "payment"
+        ]
+      }
+    },
+    {
+      "id": "reserve",
+      "type": "action",
+      "label": "Reserve inventory",
+      "position": {
+        "x": 620,
+        "y": 0
+      },
+      "config": {
+        "durationMs": 80,
+        "outcome": "succeeded"
+      }
+    },
+    {
+      "id": "authorize",
+      "type": "action",
+      "label": "Authorize payment",
+      "position": {
+        "x": 620,
+        "y": 200
+      },
+      "config": {
+        "durationMs": 120,
+        "outcome": "succeeded"
+      }
+    },
+    {
+      "id": "ready",
+      "type": "join",
+      "label": "Ready to fulfill",
+      "position": {
+        "x": 840,
+        "y": 100
+      },
+      "config": {}
+    },
+    {
+      "id": "finalize",
+      "type": "action",
+      "label": "Finalize order",
+      "position": {
+        "x": 1040,
+        "y": 100
+      },
+      "config": {
+        "durationMs": 10,
+        "outcome": "succeeded"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Order fulfilled",
+      "position": {
+        "x": 1240,
+        "y": 100
+      },
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-next",
+      "source": "start",
+      "sourcePort": "next",
+      "target": "prepare"
+    },
+    {
+      "id": "prepare-next",
+      "source": "prepare",
+      "sourcePort": "next",
+      "target": "dispatch"
+    },
+    {
+      "id": "dispatch-inventory",
+      "source": "dispatch",
+      "sourcePort": "inventory",
+      "target": "reserve"
+    },
+    {
+      "id": "dispatch-payment",
+      "source": "dispatch",
+      "sourcePort": "payment",
+      "target": "authorize"
+    },
+    {
+      "id": "reserve-next",
+      "source": "reserve",
+      "sourcePort": "next",
+      "target": "ready"
+    },
+    {
+      "id": "authorize-next",
+      "source": "authorize",
+      "sourcePort": "next",
+      "target": "ready"
+    },
+    {
+      "id": "ready-next",
+      "source": "ready",
+      "sourcePort": "next",
+      "target": "finalize"
+    },
+    {
+      "id": "finalize-next",
+      "source": "finalize",
+      "sourcePort": "next",
+      "target": "end"
+    }
+  ]
+}

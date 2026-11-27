@@ -1,0 +1,21 @@
+{
+  "durationMs": 150,
+  "joinAtMs": 140,
+  "arrivalMs": {
+    "inventory": 100,
+    "payment": 140
+  },
+  "critical": [
+    "start",
+    "prepare",
+    "dispatch",
+    "authorize",
+    "ready",
+    "finalize",
+    "end"
+  ],
+  "slackMs": {
+    "inventory": 40,
+    "payment": 0
+  }
+}

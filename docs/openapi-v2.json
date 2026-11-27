@@ -1,0 +1,1656 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FlowLab parallel workflow API",
+    "version": "2.0.0",
+    "description": "Graph format 2, scheduling engine 2 and versioned causal evidence. See parallel-execution.md."
+  },
+  "servers": [
+    {
+      "url": "/api/v2"
+    }
+  ],
+  "paths": {
+    "/workflows": {
+      "get": {
+        "operationId": "listWorkflows",
+        "summary": "List workflows, latest modification first, breaking ties by descending ID.",
+        "responses": {
+          "200": {
+            "description": "Local workflow library.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createWorkflow",
+        "summary": "Create an empty draft or an editable example at revision 1.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkflow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created workflow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/workflows/{id}": {
+      "delete": {
+        "operationId": "deleteWorkflow",
+        "summary": "Remove the editable draft and retain its runs.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expectedRevision",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getWorkflow",
+        "summary": "Open the current saved workflow.",
+        "responses": {
+          "200": {
+            "description": "Current draft and validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveWorkflow",
+        "summary": "Save a structurally valid draft if the expected revision matches.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWorkflow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated revision, including readiness issues.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/validation": {
+      "post": {
+        "operationId": "validateDefinition",
+        "summary": "Validate a draft without saving. Structural or readiness issues return runnable=false.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Definition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ordered issues and readiness flag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Validation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/workflows/{id}/runs": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "submitRun",
+        "summary": "Compute and record one run for the supplied UUID.",
+        "description": "Compare a previously committed request before checking current workflow existence or revision. Serialize concurrent submissions of the same run ID. Both succeeded and failed executions are recorded.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Previously committed identical submission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New committed terminal result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/workflows/{id}/duplicate": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "duplicateWorkflow",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Workflow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/runs": {
+      "get": {
+        "operationId": "listRuns",
+        "summary": "List retained run summaries by descending creation time and ID.",
+        "responses": {
+          "200": {
+            "description": "Run history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getRun",
+        "summary": "Read an immutable run, including its original canvas after workflow deletion.",
+        "responses": {
+          "200": {
+            "description": "Snapshot, input, override if supplied, and ordered evidence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "RevisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "RunSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "workflowId",
+          "workflowName",
+          "revision",
+          "status",
+          "virtualDurationMs",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowName": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "virtualDurationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "failed"
+        ]
+      },
+      "Duration": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400000
+      },
+      "Value": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        ]
+      },
+      "Fields": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Value"
+        },
+        "description": "A flat map, at most 16 KiB."
+      },
+      "Source": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "input"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "action"
+              },
+              "nodeId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "nodeId"
+            ]
+          }
+        ]
+      },
+      "Operator": {
+        "type": "string",
+        "enum": [
+          "eq",
+          "ne",
+          "lt",
+          "lte",
+          "gt",
+          "gte"
+        ]
+      },
+      "Position": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "ActionConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "$ref": "#/components/schemas/Duration"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "output": {
+            "$ref": "#/components/schemas/Fields"
+          },
+          "failureMessage": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "ConditionConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operator": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "literal": {
+            "$ref": "#/components/schemas/Value"
+          }
+        }
+      },
+      "DelayConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "$ref": "#/components/schemas/Duration"
+          }
+        }
+      },
+      "StartNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "const": "start"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "position",
+          "config"
+        ]
+      },
+      "ActionNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "const": "action"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ActionConfig"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "position",
+          "config"
+        ]
+      },
+      "ConditionNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "const": "condition"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConditionConfig"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "position",
+          "config"
+        ]
+      },
+      "DelayNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "const": "delay"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "config": {
+            "$ref": "#/components/schemas/DelayConfig"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "position",
+          "config"
+        ]
+      },
+      "EndNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "const": "end"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "position",
+          "config"
+        ]
+      },
+      "Node": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/StartNode"
+          },
+          {
+            "$ref": "#/components/schemas/ActionNode"
+          },
+          {
+            "$ref": "#/components/schemas/ConditionNode"
+          },
+          {
+            "$ref": "#/components/schemas/DelayNode"
+          },
+          {
+            "$ref": "#/components/schemas/EndNode"
+          },
+          {
+            "$ref": "#/components/schemas/ForkNode"
+          },
+          {
+            "$ref": "#/components/schemas/JoinNode"
+          }
+        ]
+      },
+      "Edge": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourcePort": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourcePort",
+          "target"
+        ]
+      },
+      "Definition": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "schemaVersion": {
+            "const": 2
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "maxItems": 100
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "nodes",
+          "edges"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "revision",
+          "definition"
+        ]
+      },
+      "Issue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "path": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "edgeId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "path"
+        ]
+      },
+      "Validation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runnable": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        },
+        "required": [
+          "runnable",
+          "issues"
+        ]
+      },
+      "Workflow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/Validation"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "revision",
+          "definition",
+          "createdAt",
+          "updatedAt",
+          "validation"
+        ]
+      },
+      "WorkflowSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nodeCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "revision",
+          "updatedAt",
+          "nodeCount"
+        ]
+      },
+      "CreateWorkflow": {
+        "not": {
+          "required": [
+            "exampleId",
+            "definition"
+          ]
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "exampleId": {
+            "type": "string",
+            "enum": [
+              "order-fulfillment"
+            ]
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SaveWorkflow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "name",
+          "definition"
+        ]
+      },
+      "RunRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "input": {
+            "$ref": "#/components/schemas/Fields"
+          },
+          "failActionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "runId",
+          "expectedRevision",
+          "input"
+        ]
+      },
+      "Decision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operator": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "literal": {
+            "$ref": "#/components/schemas/Value"
+          },
+          "observed": {
+            "$ref": "#/components/schemas/Value"
+          },
+          "result": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "field",
+          "operator",
+          "literal",
+          "observed",
+          "result"
+        ]
+      },
+      "ConditionFailureEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operator": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "literal": {
+            "$ref": "#/components/schemas/Value"
+          },
+          "observed": {
+            "$ref": "#/components/schemas/Value"
+          }
+        },
+        "required": [
+          "source",
+          "field",
+          "operator",
+          "literal"
+        ]
+      },
+      "ExecutionError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "ACTION_FAILED",
+              "FORCED_ACTION_FAILURE",
+              "FIELD_MISSING",
+              "TYPE_MISMATCH",
+              "OUTPUT_UNAVAILABLE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "RunStarted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "atMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "const": "run_started"
+          }
+        },
+        "required": [
+          "seq",
+          "atMs",
+          "type"
+        ]
+      },
+      "NodeEntered": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "atMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "const": "node_entered"
+          },
+          "nodeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "instanceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "branch": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+              "maxLength": 32
+            }
+          },
+          "predecessors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "arrivals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "branch": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+                  "maxLength": 32
+                },
+                "instanceId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "atMs": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "branch",
+                "instanceId",
+                "atMs"
+              ]
+            }
+          }
+        },
+        "required": [
+          "seq",
+          "atMs",
+          "type",
+          "nodeId",
+          "instanceId",
+          "branch",
+          "predecessors"
+        ]
+      },
+      "NodeCompleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "atMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "const": "node_completed"
+          },
+          "nodeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "durationMs": {
+            "$ref": "#/components/schemas/Duration"
+          },
+          "edgeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "output": {
+            "$ref": "#/components/schemas/Fields"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "instanceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "branch": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+              "maxLength": 32
+            }
+          },
+          "edgeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "seq",
+          "atMs",
+          "type",
+          "nodeId",
+          "durationMs",
+          "instanceId",
+          "branch"
+        ]
+      },
+      "NodeFailed": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "atMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "const": "node_failed"
+          },
+          "nodeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "durationMs": {
+            "$ref": "#/components/schemas/Duration"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ExecutionError"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ConditionFailureEvidence"
+          },
+          "instanceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "branch": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+              "maxLength": 32
+            }
+          }
+        },
+        "required": [
+          "seq",
+          "atMs",
+          "type",
+          "nodeId",
+          "durationMs",
+          "error",
+          "instanceId",
+          "branch"
+        ]
+      },
+      "RunFinished": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "atMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "const": "run_finished"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        },
+        "required": [
+          "seq",
+          "atMs",
+          "type",
+          "status"
+        ]
+      },
+      "Event": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RunStarted"
+          },
+          {
+            "$ref": "#/components/schemas/NodeEntered"
+          },
+          {
+            "$ref": "#/components/schemas/NodeCompleted"
+          },
+          {
+            "$ref": "#/components/schemas/NodeFailed"
+          },
+          {
+            "$ref": "#/components/schemas/RunFinished"
+          },
+          {
+            "$ref": "#/components/schemas/NodeCancelled"
+          }
+        ]
+      },
+      "Run": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflow": {
+            "$ref": "#/components/schemas/Snapshot"
+          },
+          "engineVersion": {
+            "const": "2"
+          },
+          "input": {
+            "$ref": "#/components/schemas/Fields"
+          },
+          "failActionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "virtualDurationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "minItems": 2,
+            "maxItems": 202
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceFormatVersion": {
+            "const": 2
+          }
+        },
+        "required": [
+          "id",
+          "workflow",
+          "engineVersion",
+          "input",
+          "status",
+          "virtualDurationMs",
+          "trace",
+          "createdAt",
+          "traceFormatVersion"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "issues"
+        ]
+      },
+      "ForkNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "const": "fork"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "joinId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+                  "maxLength": 32
+                },
+                "uniqueItems": true,
+                "minItems": 2,
+                "maxItems": 8
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "position",
+          "config"
+        ]
+      },
+      "JoinNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "const": "join"
+          },
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "position",
+          "config"
+        ]
+      },
+      "NodeCancelled": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "atMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "const": "node_cancelled"
+          },
+          "nodeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "instanceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "branch": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+              "maxLength": 32
+            }
+          }
+        },
+        "required": [
+          "seq",
+          "atMs",
+          "type",
+          "nodeId",
+          "durationMs",
+          "instanceId",
+          "branch"
+        ]
+      }
+    },
+    "responses": {
+      "Malformed": {
+        "description": "400 MALFORMED_REQUEST. Invalid JSON, duplicate keys, or malformed request envelope.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Missing": {
+        "description": "404 WORKFLOW_NOT_FOUND or RUN_NOT_FOUND.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "409 STALE_REVISION or RUN_ID_CONFLICT.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "413 PAYLOAD_TOO_LARGE. Request body or JSON value exceeds its byte limit.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "422 VALIDATION_FAILED. Structurally unsafe save, invalid graph for execution, or invalid simulation inputs.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "500 INTERNAL_ERROR. No partial run is committed. Retry with the same UUID.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

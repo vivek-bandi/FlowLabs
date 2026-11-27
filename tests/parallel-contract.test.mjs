@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = p => JSON.parse(readFileSync(new URL("../"+p,import.meta.url)));
+test("parallel contract and worked example preserve explicit version boundaries",()=>{
+ const old=read("docs/openapi.json"),api=read("docs/openapi-v2.json"),g=read("docs/fixtures/fulfillment/workflow.json"),expected=read("docs/fixtures/fulfillment/expected.json");
+ assert.equal(old.components.schemas.Run.properties.engineVersion.const,"1");
+ assert.equal(api.components.schemas.Definition.properties.schemaVersion.const,g.schemaVersion);
+ assert.equal(api.components.schemas.Run.properties.traceFormatVersion.const,2);
+ const nodes=Object.fromEntries(g.nodes.map(n=>[n.id,n]));
+ const fork=nodes.dispatch;
+ for(const branch of fork.config.branches){
+   const first=g.edges.find(e=>e.source===fork.id && e.sourcePort===branch);
+   assert.equal(g.edges.find(e=>e.source===first.target).target,fork.config.joinId);
+   assert.equal(nodes.prepare.config.durationMs+nodes[first.target].config.durationMs,expected.arrivalMs[branch]);
+ }
+ assert.equal(Math.max(...Object.values(expected.arrivalMs)),expected.joinAtMs);
+ assert.equal(expected.joinAtMs+nodes.finalize.config.durationMs,expected.durationMs);
+});
