@@ -521,9 +521,10 @@
         "required": ["id", "name", "revision", "updatedAt", "nodeCount"]
       },
       "CreateWorkflow": {
+        "not": {"required":["exampleId","definition"]},
         "type": "object",
         "additionalProperties": false,
-        "properties": {"name": {"type": "string", "pattern": "\\S"}, "exampleId": {"type": "string", "enum": ["payment-processing","order-processing","notification-delivery","user-registration","document-approval"]}},
+        "properties": {"name": {"type": "string", "pattern": "\\S"}, "exampleId": {"type": "string", "enum": ["payment-processing","order-processing","notification-delivery","user-registration","document-approval"]}, "definition":{"$ref":"#/components/schemas/Definition"}},
         "required": ["name"]
       },
       "SaveWorkflow": {

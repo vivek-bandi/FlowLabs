@@ -28,7 +28,7 @@ public class StudioApi {
     @PostMapping(value="/workflows",consumes="application/json") @ResponseStatus(HttpStatus.CREATED)
     public Object create(HttpServletRequest request) throws IOException {
         var doc=body("CreateWorkflow",request);
-        return workflows.view(workflows.create(doc.path("name").asText(),doc.path("exampleId").asText(null)));
+        return workflows.view(workflows.create(doc.path("name").asText(),doc.path("exampleId").asText(null),doc.get("definition")));
     }
     @GetMapping("/workflows/{id}") public Object getWorkflow(@PathVariable UUID id) {
         return workflows.view(workflows.get(id,false));

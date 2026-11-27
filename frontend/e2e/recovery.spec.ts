@@ -1,0 +1,118 @@
+import {test,expect,type Page} from "@playwright/test";
+
+async function openPayment(page:Page){
+  await page.goto("/workflows");
+  await page.getByRole("button",{name:"Use payment example"}).click();
+  await page.getByLabel("Workflow name").fill("Recovery "+Date.now());
+  await page.getByRole("button",{name:"Create workflow",exact:true}).click();
+  await expect(page.getByText("Saved · r1")).toBeVisible();
+}
+test("invalid raw inputs never save or run; exact integral values survive replay",async({page})=>{
+  await openPayment(page);
+  const writes:string[]=[];
+  page.on("request",r=>{if(["POST","PUT"].includes(r.method()) && r.url().includes("/api/"))writes.push(r.method())});
+  await page.getByLabel("Workflow name").fill("Dirty draft");
+  await page.getByRole("button",{name:"Run setup"}).click();
+  const input=page.getByLabel("Run input");
+  await input.fill('{"n":1e-400}');
+  await page.getByRole("button",{name:"Run simulation"}).click();
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByRole("alert")).toContainText("integer");
+  await expect(input).toHaveValue('{"n":1e-400}');
+  expect(writes).toEqual([]);
+  await input.fill('{"n":1.20e1}');
+  await page.getByRole("button",{name:"Inspector",exact:true}).click();
+  await page.getByTestId("tile-authorize").click();
+  await page.getByLabel("Fixed output").fill('{"approved":true,"count":1.20e1}');
+  await page.getByRole("button",{name:"Run simulation"}).click();
+  await expect(page.getByRole("heading",{name:"Payment approved"})).toBeVisible();
+  await page.getByTestId("tile-authorize").click();
+  await expect(page.locator("pre").first()).toContainText('"count": 12');
+  expect(writes).toEqual(["PUT","POST"]);
+});
+test("a stale draft survives a rejected copy and can be saved independently",async({page,context})=>{
+  await openPayment(page);
+  const original=page.url();
+  const second=await context.newPage();await second.goto(original);
+  await second.getByLabel("Workflow name").fill("Local recovery");
+  await second.getByTestId("tile-authorize").click();
+  await second.getByLabel("Duration (ms)").fill("321");
+  await page.getByLabel("Workflow name").fill("Winner");
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(page.getByText("Saved · r2")).toBeVisible();
+  await second.getByRole("button",{name:"Save",exact:true}).click();
+  const copy=second.getByRole("button",{name:"Save local draft as new workflow"});
+  await expect(copy).toBeVisible();
+  await second.route("**/api/v1/workflows",route=>route.fulfill({status:503,body:"retry"}),{times:1});
+  await copy.click(); await expect(second.getByLabel("Duration (ms)")).toHaveValue("321");
+  await copy.click();await expect(second.getByText("Saved · r1")).toBeVisible();
+  expect(second.url()).not.toEqual(original);
+  await second.reload();await second.getByTestId("tile-authorize").click();
+  await expect(second.getByLabel("Duration (ms)")).toHaveValue("321");
+  await page.reload();await page.getByTestId("tile-authorize").click();
+  await expect(page.getByLabel("Duration (ms)")).toHaveValue("120");
+});
+test("recovers a committed run after a lost response and refresh",async({page})=>{
+  await openPayment(page);
+  let first="";
+  await page.route("**/api/v1/workflows/*/runs",async route=>{
+    first=(await (await route.fetch()).json()).id;
+    await route.abort();
+  },{times:1});
+  await page.getByRole("button",{name:"Run simulation"}).click();
+  await expect(page.getByText("Unconfirmed simulation.",{exact:false})).toBeVisible();
+  await expect.poll(()=>first).not.toBe("");
+  await page.reload();await page.getByRole("button",{name:"Recover run"}).click();
+  await expect(page).toHaveURL(new RegExp(first+"$"));
+  await page.getByRole("link",{name:"Open current workflow"}).click();
+  await page.getByRole("button",{name:"Run simulation"}).click();
+  await expect(page.getByRole("heading",{name:"Payment approved"})).toBeVisible();
+  expect(page.url()).not.toContain(first);
+});
+test("a located graph issue reselects its inspector",async({page})=>{
+  await openPayment(page);
+  await page.getByTestId("tile-authorize").click();
+  await page.getByLabel("Node label").fill(" ");
+  await page.getByLabel("Inspect node").selectOption("decision");
+  await page.getByRole("button",{name:"Check",exact:true}).click();
+  await page.locator(".issues button").filter({hasText:"/nodes/1/label"}).first().click();
+  await expect(page.getByLabel("Inspect node")).toHaveValue("authorize");
+});
+test("builds and corrects a branching workflow through keyboard controls",async({page})=>{
+  await page.goto("/workflows");
+  await page.getByRole("button",{name:"New workflow"}).press("Enter");
+  await page.getByRole("button",{name:"Create workflow",exact:true}).press("Enter");
+  for(const kind of ["Start","Condition","End","End"]) await page.getByRole("button",{name:"Add "+kind,exact:true}).press("Enter");
+  await page.getByLabel("Node label").fill("Rejected");
+  const inspect=page.getByLabel("Inspect node");
+  await inspect.selectOption({label:"Start"});
+  await page.getByLabel("next destination").selectOption({label:"Condition"});
+  await inspect.selectOption({label:"Condition"});
+  await page.getByLabel("Field name").fill("ok");
+  await page.getByLabel("true destination").selectOption({label:"End"});
+  await page.getByRole("button",{name:"Check",exact:true}).press("Enter");
+  await expect(page.getByRole("button",{name:"Connect false to exactly one node."})).toBeVisible();
+  await page.getByLabel("false destination").selectOption({label:"Rejected"});
+  await page.getByRole("button",{name:"Save",exact:true}).press("Enter");
+  await expect(page.getByText("Ready to run")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button",{name:"Run setup"}).press("Enter");
+  await page.getByLabel("Run input").fill('{"ok":false}');
+  await page.getByRole("button",{name:"Run simulation"}).press("Enter");
+  await expect(page.getByRole("heading",{name:"Rejected"}).first()).toBeVisible();
+});
+test("explicit stale reload discards only this tab's edits",async({page,context})=>{
+  await openPayment(page);
+  const other=await context.newPage();await other.goto(page.url());
+  await other.getByLabel("Workflow name").fill("Unsaved title");
+  await page.getByLabel("Workflow name").fill("Latest title");
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(page.getByText("Saved · r2")).toBeVisible();
+  await other.getByRole("button",{name:"Save",exact:true}).click();
+  await other.getByRole("button",{name:"Keep editing"}).click();
+  await expect(other.getByLabel("Workflow name")).toHaveValue("Unsaved title");
+  await other.getByRole("button",{name:"Save",exact:true}).click();
+  await other.getByRole("button",{name:"Discard local edits and reload"}).click();
+  await expect(other.getByLabel("Workflow name")).toHaveValue("Latest title");
+});

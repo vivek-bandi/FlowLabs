@@ -78,7 +78,26 @@ public class Contract {
     public List<Problem.Issue> issues(String type, JsonNode data) {
         return schemas.get(type).validate(data).stream().map(v -> {
             String path = v.getInstanceLocation().toString();
-            return new Problem.Issue("INVALID_VALUE",v.getMessage(),path,null,null);
+            String graphPath = path;
+            JsonNode graph = data;
+            if ((type.equals("SaveWorkflow") || type.equals("CreateWorkflow")) && path.startsWith("/definition/")) {
+                graphPath = path.substring("/definition".length());
+                graph = data.path("definition");
+            } else if (!type.equals("Definition")) graphPath = "";
+            var location = JsonPointer.compile(graphPath);
+            String collection = location.getMatchingProperty();
+            String owner = null;
+            if ("nodes".equals(collection) || "edges".equals(collection)) {
+                var items = graph.path(collection);
+                var id = items.path(location.tail().getMatchingIndex()).path("id");
+                if (id.isTextual() && !id.textValue().isEmpty()) {
+                    int matches = 0;
+                    for (var item : items) if (id.equals(item.path("id"))) matches++;
+                    if (matches == 1) owner = id.textValue();
+                }
+            }
+            return new Problem.Issue("INVALID_VALUE",v.getMessage(),path,
+                    "nodes".equals(collection) ? owner : null, "edges".equals(collection) ? owner : null);
         }).sorted(Comparator.comparing(Problem.Issue::path).thenComparing(Problem.Issue::message)).toList();
     }
     public void require(String type, JsonNode data) {

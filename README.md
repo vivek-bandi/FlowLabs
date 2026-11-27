@@ -54,3 +54,5 @@ With installed Google Chrome, use `CHROME_CHANNEL=chrome` in the browser test en
 | `.github/workflows/` | Build, database and browser verification |
 
 Graphs support up to 100 nodes and 200 edges with one active execution path. Inputs and outputs are flat scalar objects. History is retained locally and listed without pagination. Public hosting, authentication, collaboration, parallel execution, retries, outbound integrations and workflow-version comparison remain outside this release.
+
+For IntelliJ, select the same installed Java 21 SDK for the project, language level and Maven runner. IDE metadata stays local. After a save conflict, **Save local draft as new workflow** creates an independent copy of the edits. After an interrupted run, use **Recover run** in the same browser tab.

@@ -37,6 +37,20 @@ class GraphTest {
         ((ObjectNode)graph.at("/edges/2")).put("target","authorize");
         assertTrue(validation.check(graph).report().issues().stream().anyMatch(i->i.code().equals("CYCLE")));
     }
+    @Test void schemaIssuesLocateUniqueOwnersInBothEnvelopes() throws Exception {
+        var graph=payment();
+        ((ObjectNode)graph.at("/nodes/1/config")).put("durationMs",-1);
+        ((ObjectNode)graph.at("/edges/0")).put("sourcePort","unknown");
+        var contract=new Contract();
+        var save=Contract.object("{\"expectedRevision\":1,\"name\":\"draft\"}");
+        save.set("definition",graph);
+        for(var issues:java.util.List.of(validation.check(graph).structure(),contract.issues("SaveWorkflow",save))){
+            assertTrue(issues.stream().anyMatch(i->i.path().endsWith("/config/durationMs") && "authorize".equals(i.nodeId())));
+            assertTrue(issues.stream().anyMatch(i->i.path().endsWith("/sourcePort") && "begin".equals(i.edgeId())));
+        }
+        ((ObjectNode)graph.at("/nodes/1")).put("id",1);
+        assertTrue(validation.check(graph).structure().stream().filter(i->i.path().startsWith("/nodes/1")).allMatch(i->i.nodeId()==null));
+    }
     @ParameterizedTest
     @CsvSource({"order-processing,no,3600050","notification-delivery,yes,50","user-registration,no,50","document-approval,yes,50"})
     void exampleHasExpectedPath(String example,String end,long time) throws Exception {

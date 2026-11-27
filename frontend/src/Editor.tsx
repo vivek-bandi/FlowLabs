@@ -41,6 +41,8 @@ export function Editor({ initial }: { initial: Workflow }) {
   const [saved, setSaved] = useState(initial),
     [graph, setGraph] = useState(initial.definition),
     [name, setName] = useState(initial.name);
+  const [edgeId,setEdgeId]=useState<string|null>(null);
+  const [stale,setStale]=useState(false);
   const [selected, setSelected] = useState<string | null>(null),
     [mode, setMode] = useState<"node" | "run">("node"),
     [compact, collapse] = useState(false);
@@ -51,23 +53,25 @@ export function Editor({ initial }: { initial: Workflow }) {
   const [input, setInput] = useState("{}"),
     [fail, setFail] = useState(""),
     [inspected, setInspected] = useState(false);
-  const pending = useRef<{ signature: string; id: string } | null>(null),
-    leaving = useRef(false),
+  const pendingKey="flowlab:submission:"+initial.id;
+  const [pending,setPending]=useState(()=>sessionStorage.getItem(pendingKey));
+  const leaving = useRef(false),
     inFlight = useRef(false);
   const dirty = graph !== saved.definition || name !== saved.name;
   const node = graph.nodes.find((n) => n.id === selected),
-    edge = graph.edges.find((e) => e.id === selected);
+    edge = graph.edges.find((e) => e.id === edgeId);
   function change(next: Graph) {
     setGraph(next);
     setReport(null);
     setError("");
   }
-  function select(id: string | null) {
+  function select(id: string | null, edgeSelection=false) {
     if (fieldError && id !== selected) {
       setError("Fix the invalid output before changing selection.");
       return;
     }
-    setSelected(id);
+    setEdgeId(edgeSelection?id:null);
+    setSelected(edgeSelection?null:id);
     setMode("node");
   }
   function add(kind: Kind, position?: GraphNode["position"]) {
@@ -109,6 +113,7 @@ export function Editor({ initial }: { initial: Workflow }) {
     });
     if (ids.includes(fail)) setFail("");
     setFieldError("");
+    setEdgeId(null);
     setSelected(null);
   }
   async function persist(): Promise<Workflow> {
@@ -125,7 +130,19 @@ export function Editor({ initial }: { initial: Workflow }) {
     setReport(result.validation);
     return result;
   }
-  async function perform(action: "save" | "validate" | "run") {
+  async function submitStored(body:string){
+    let run:Run;
+    try {run=await api<Run>("/workflows/"+saved.id+"/runs","POST",JSON.parse(body));}
+    catch(e){
+      if(e instanceof ApiError && [400,404,409,413,422].includes(e.status)){
+        sessionStorage.removeItem(pendingKey);setPending(null);
+      }
+      throw e;
+    }
+    sessionStorage.removeItem(pendingKey);setPending(null);
+    leaving.current=true;location.assign("/runs/"+run.id);
+  }
+  async function perform(action: "save" | "validate" | "run" | "copy" | "recover") {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -136,7 +153,17 @@ export function Editor({ initial }: { initial: Workflow }) {
         setInspected(true);
         return;
       }
+      if (action==="recover" && pending) {
+        if (dirty || fieldError) throw Error("Save your draft before opening the recovered result.");
+        await submitStored(pending);return;
+      }
+      if(fieldError) throw Error(fieldError);
       const fields = parseFields(input);
+      if(action==="copy"){
+        const copy=await api<Workflow>("/workflows","POST",{name:name+" (copy)",definition:graph});
+        leaving.current=true;location.assign("/workflows/"+copy.id);return;
+      }
+      if(action==="run" && pending)throw Error("Recover or dismiss the previous submission first.");
       const current = await persist();
       if (action === "save") {
         setInspected(true);
@@ -152,16 +179,11 @@ export function Editor({ initial }: { initial: Workflow }) {
         input: fields,
         ...(fail ? { failActionId: fail } : {}),
       };
-      const signature = JSON.stringify(data);
-      if (pending.current?.signature !== signature)
-        pending.current = { id: crypto.randomUUID(), signature };
-      const run = await api<Run>("/workflows/" + current.id + "/runs", "POST", {
-        ...data,
-        runId: pending.current.id,
-      });
-      leaving.current = true;
-      location.assign("/runs/" + run.id);
+      const body=JSON.stringify({...data,runId:crypto.randomUUID()});
+      sessionStorage.setItem(pendingKey,body);setPending(body);
+      await submitStored(body);
     } catch (e) {
+      if(e instanceof ApiError && e.code==="STALE_REVISION")setStale(true);
       setError(message(e));
       if (e instanceof ApiError && e.issues.length) {
         setReport({ runnable: false, issues: e.issues });
@@ -225,6 +247,13 @@ export function Editor({ initial }: { initial: Workflow }) {
           {busy ? "Working…" : "Run simulation"}
         </button>
       </div>
+      {pending && <div className="alert">Unconfirmed simulation.
+        <button disabled={busy} onClick={()=>perform("recover")}>Recover run</button>
+        <button disabled={busy} onClick={()=>{sessionStorage.removeItem(pendingKey);setPending(null)}}>Dismiss recovery</button></div>}
+      {stale && <div className="alert">A newer revision was saved.
+        <button disabled={busy} onClick={()=>setStale(false)}>Keep editing</button>
+        <button disabled={busy} onClick={()=>perform("copy")}>Save local draft as new workflow</button>
+        <button disabled={busy} onClick={()=>{leaving.current=true;location.reload()}}>Discard local edits and reload</button></div>}
       {(error || fieldError) && (
         <div className="alert" role="alert">
           <AlertCircle size={16} />
@@ -282,6 +311,7 @@ export function Editor({ initial }: { initial: Workflow }) {
           graph={graph}
           selected={selected}
           select={select}
+          selectedEdge={edgeId} selectEdge={id=>select(id,true)}
           add={add}
           connect={connect}
           remove={remove}
@@ -317,6 +347,8 @@ export function Editor({ initial }: { initial: Workflow }) {
             </button>
           </div>
           <div className="panel-body">
+            {mode==="node" && <label>Inspect node<select value={selected??""} onChange={e=>select(e.target.value||null)}>
+              <option value="">Choose node…</option>{graph.nodes.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}</select></label>}
             {mode === "run" ? (
               <>
                 <h2>Simulation inputs</h2>
@@ -412,7 +444,7 @@ export function Editor({ initial }: { initial: Workflow }) {
                     <li key={i}>
                       <button
                         onClick={() =>
-                          select(issue.nodeId ?? issue.edgeId ?? null)
+                          select(issue.nodeId ?? issue.edgeId ?? null,!!issue.edgeId)
                         }
                       >
                         {issue.message}

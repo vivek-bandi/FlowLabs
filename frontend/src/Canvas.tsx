@@ -91,6 +91,8 @@ interface Props {
   add?: (kind: Kind, pos: GraphNode["position"]) => void;
   connect?: (source: string, port: string, target: string) => void;
   remove?: (nodes: string[], edges: string[]) => void;
+  selectedEdge?:string|null;
+  selectEdge?:(id:string)=>void;
   notice?: (text: string) => void;
 }
 function Surface({
@@ -102,7 +104,7 @@ function Surface({
   add,
   connect,
   remove,
-  notice,
+  notice, selectedEdge, selectEdge,
 }: Props) {
   const { screenToFlowPosition } = useReactFlow();
   const results = useMemo(
@@ -144,7 +146,7 @@ function Surface({
       style: { stroke: color, strokeWidth: visited.has(e.id) ? 2.8 : 1.6 },
       markerEnd: { type: MarkerType.ArrowClosed, color },
       animated: false,
-      selected: e.id === selected,
+      selected: e.id === selectedEdge,
       interactionWidth: 24,
     };
   });
@@ -176,7 +178,7 @@ function Surface({
         nodesConnectable={!!connect}
         deleteKeyCode={remove ? ["Backspace", "Delete"] : null}
         onNodeClick={(_, n) => select(n.id)}
-        onEdgeClick={(_, e) => select(e.id)}
+        onEdgeClick={(_, e) => selectEdge?.(e.id)}
         onPaneClick={() => select(null)}
         onNodesChange={(changes) => {
           const moved = new Map<string, GraphNode["position"]>();

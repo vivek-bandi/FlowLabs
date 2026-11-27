@@ -4,6 +4,7 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly issues: Issue[],
+    readonly code?:string,
   ) {
     super(message);
   }
@@ -24,6 +25,7 @@ export async function api<T>(
       response.status,
       problem.message ?? "Request failed (" + response.status + ")",
       problem.issues ?? [],
+      problem.code,
     );
   }
   return response.status === 204

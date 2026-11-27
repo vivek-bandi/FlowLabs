@@ -53,7 +53,12 @@ public class Workflows {
                 """).query((r,i) -> Map.of("id",r.getObject("id"),"name",r.getString("name"),"revision",r.getLong("revision"),
                 "updatedAt",r.getTimestamp("updated_at").toInstant().toString(),"nodeCount",r.getInt("count"))).list();
     }
-    public Saved create(String name,String example) {
+    public Saved create(String name,String example,JsonNode draft) {
+        if (draft != null) {
+            var checked = validation.check(draft);
+            if (!checked.structure().isEmpty()) throw Problem.invalid(checked.structure());
+            return insert(name,draft);
+        }
         var definition = example == null ? Contract.object("{\"schemaVersion\":1,\"nodes\":[],\"edges\":[]}") : examples.get(example);
         return insert(name,definition);
     }

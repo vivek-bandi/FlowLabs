@@ -47,3 +47,6 @@ Keep the top-level frontend and backend modules feature-oriented. Keep fixtures 
 The OpenAPI document now includes draft creation without an example, all five example IDs, revision-checked duplication and deletion, and a retained run-summary list. The library filters local summaries in the browser. Spring reads the bundled schema for request validation. JDBC and explicit PostgreSQL transactions implement the storage rules above. Backend compact serialization determines JSON subdocument sizes consistently across save and execution. The total request cap is measured on inbound bytes.
 
 Compose serves the built editor from the same Spring application. The frontend uses component state, a typed fetch client and scoped CSS. The current interactions fit those tools without a global state library or a generated transport layer.
+
+### Draft and run recovery
+A create request may carry a structurally valid definition instead of an example ID. This saves a conflicting local edit as an independent revision 1 workflow in one insert. After a stale save the user can keep editing, create this copy, or explicitly discard and reload. The editor retains one unconfirmed run request per workflow in tab session storage until it resolves or the user dismisses recovery. Run inputs are local synthetic data.
