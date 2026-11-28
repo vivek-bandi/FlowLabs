@@ -11,13 +11,14 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { api, ApiError } from "./api";
+import { api, ApiError, studioLink } from "./api";
 import { Canvas } from "./Canvas";
 import { Inspector } from "./Inspector";
 import { Crumb, KindIcon } from "./shared";
 import {
   connectionIssue,
   kinds,
+  parallelKinds,
   labels,
   message,
   newNode,
@@ -31,6 +32,8 @@ import {
 } from "./model";
 
 const help: Record<Kind, string> = {
+  fork: "Start named branches",
+  join: "Wait for all branches",
   start: "Entry point",
   action: "Simulated work",
   condition: "Branch by value",
@@ -41,8 +44,8 @@ export function Editor({ initial }: { initial: Workflow }) {
   const [saved, setSaved] = useState(initial),
     [graph, setGraph] = useState(initial.definition),
     [name, setName] = useState(initial.name);
-  const [edgeId,setEdgeId]=useState<string|null>(null);
-  const [stale,setStale]=useState(false);
+  const [edgeId, setEdgeId] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const [selected, setSelected] = useState<string | null>(null),
     [mode, setMode] = useState<"node" | "run">("node"),
     [compact, collapse] = useState(false);
@@ -53,8 +56,10 @@ export function Editor({ initial }: { initial: Workflow }) {
   const [input, setInput] = useState("{}"),
     [fail, setFail] = useState(""),
     [inspected, setInspected] = useState(false);
-  const pendingKey="flowlab:submission:"+initial.id;
-  const [pending,setPending]=useState(()=>sessionStorage.getItem(pendingKey));
+  const pendingKey = "flowlab:submission:" + initial.id;
+  const [pending, setPending] = useState(() =>
+    sessionStorage.getItem(pendingKey),
+  );
   const leaving = useRef(false),
     inFlight = useRef(false);
   const dirty = graph !== saved.definition || name !== saved.name;
@@ -65,17 +70,21 @@ export function Editor({ initial }: { initial: Workflow }) {
     setReport(null);
     setError("");
   }
-  function select(id: string | null, edgeSelection=false) {
-    if (fieldError && id !== selected) {
+  function select(id: string | null, edgeSelection = false) {
+    if (fieldError && (id !== selected || edgeSelection)) {
       setError("Fix the invalid output before changing selection.");
       return;
     }
-    setEdgeId(edgeSelection?id:null);
-    setSelected(edgeSelection?null:id);
+    setEdgeId(edgeSelection ? id : null);
+    setSelected(edgeSelection ? null : id);
     setMode("node");
   }
   function add(kind: Kind, position?: GraphNode["position"]) {
-    if (fieldError) return;
+    if (
+      fieldError ||
+      !(graph.schemaVersion === 2 ? parallelKinds : kinds).includes(kind)
+    )
+      return;
     const n = newNode(
       kind,
       position ?? {
@@ -130,19 +139,32 @@ export function Editor({ initial }: { initial: Workflow }) {
     setReport(result.validation);
     return result;
   }
-  async function submitStored(body:string){
-    let run:Run;
-    try {run=await api<Run>("/workflows/"+saved.id+"/runs","POST",JSON.parse(body));}
-    catch(e){
-      if(e instanceof ApiError && [400,404,409,413,422].includes(e.status)){
-        sessionStorage.removeItem(pendingKey);setPending(null);
+  async function submitStored(body: string) {
+    let run: Run;
+    try {
+      run = await api<Run>(
+        "/workflows/" + saved.id + "/runs",
+        "POST",
+        JSON.parse(body),
+      );
+    } catch (e) {
+      if (
+        e instanceof ApiError &&
+        [400, 404, 409, 413, 422].includes(e.status)
+      ) {
+        sessionStorage.removeItem(pendingKey);
+        setPending(null);
       }
       throw e;
     }
-    sessionStorage.removeItem(pendingKey);setPending(null);
-    leaving.current=true;location.assign("/runs/"+run.id);
+    sessionStorage.removeItem(pendingKey);
+    setPending(null);
+    leaving.current = true;
+    location.assign(studioLink("/runs/" + run.id));
   }
-  async function perform(action: "save" | "validate" | "run" | "copy" | "recover") {
+  async function perform(
+    action: "save" | "validate" | "run" | "copy" | "recover" | "upgrade",
+  ) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -153,17 +175,31 @@ export function Editor({ initial }: { initial: Workflow }) {
         setInspected(true);
         return;
       }
-      if (action==="recover" && pending) {
-        if (dirty || fieldError) throw Error("Save your draft before opening the recovered result.");
-        await submitStored(pending);return;
+      if (action === "recover" && pending) {
+        if (dirty || fieldError)
+          throw Error("Save your draft before opening the recovered result.");
+        await submitStored(pending);
+        return;
       }
-      if(fieldError) throw Error(fieldError);
+      if (fieldError) throw Error(fieldError);
       const fields = parseFields(input);
-      if(action==="copy"){
-        const copy=await api<Workflow>("/workflows","POST",{name:name+" (copy)",definition:graph});
-        leaving.current=true;location.assign("/workflows/"+copy.id);return;
+      if (action === "copy" || action === "upgrade") {
+        const version = action === "upgrade" ? 2 : graph.schemaVersion;
+        const copy = await api<Workflow>(
+          "/workflows",
+          "POST",
+          {
+            name: name + " (copy)",
+            definition: { ...graph, schemaVersion: version },
+          },
+          version,
+        );
+        leaving.current = true;
+        location.assign(studioLink("/workflows/" + copy.id, version));
+        return;
       }
-      if(action==="run" && pending)throw Error("Recover or dismiss the previous submission first.");
+      if (action === "run" && pending)
+        throw Error("Recover or dismiss the previous submission first.");
       const current = await persist();
       if (action === "save") {
         setInspected(true);
@@ -179,11 +215,12 @@ export function Editor({ initial }: { initial: Workflow }) {
         input: fields,
         ...(fail ? { failActionId: fail } : {}),
       };
-      const body=JSON.stringify({...data,runId:crypto.randomUUID()});
-      sessionStorage.setItem(pendingKey,body);setPending(body);
+      const body = JSON.stringify({ ...data, runId: crypto.randomUUID() });
+      sessionStorage.setItem(pendingKey, body);
+      setPending(body);
       await submitStored(body);
     } catch (e) {
-      if(e instanceof ApiError && e.code==="STALE_REVISION")setStale(true);
+      if (e instanceof ApiError && e.code === "STALE_REVISION") setStale(true);
       setError(message(e));
       if (e instanceof ApiError && e.issues.length) {
         setReport({ runnable: false, issues: e.issues });
@@ -228,6 +265,14 @@ export function Editor({ initial }: { initial: Workflow }) {
           />
         </div>
         <div className="spacer" />
+        {graph.schemaVersion === 1 && (
+          <button
+            disabled={busy || !!fieldError}
+            onClick={() => perform("upgrade")}
+          >
+            Create parallel copy
+          </button>
+        )}
         <span className="save-state">
           {dirty ? "Unsaved changes" : "Saved"} · r{saved.revision}
         </span>
@@ -247,13 +292,43 @@ export function Editor({ initial }: { initial: Workflow }) {
           {busy ? "Working…" : "Run simulation"}
         </button>
       </div>
-      {pending && <div className="alert">Unconfirmed simulation.
-        <button disabled={busy} onClick={()=>perform("recover")}>Recover run</button>
-        <button disabled={busy} onClick={()=>{sessionStorage.removeItem(pendingKey);setPending(null)}}>Dismiss recovery</button></div>}
-      {stale && <div className="alert">A newer revision was saved.
-        <button disabled={busy} onClick={()=>setStale(false)}>Keep editing</button>
-        <button disabled={busy} onClick={()=>perform("copy")}>Save local draft as new workflow</button>
-        <button disabled={busy} onClick={()=>{leaving.current=true;location.reload()}}>Discard local edits and reload</button></div>}
+      {pending && (
+        <div className="alert">
+          Unconfirmed simulation.
+          <button disabled={busy} onClick={() => perform("recover")}>
+            Recover run
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              sessionStorage.removeItem(pendingKey);
+              setPending(null);
+            }}
+          >
+            Dismiss recovery
+          </button>
+        </div>
+      )}
+      {stale && (
+        <div className="alert">
+          A newer revision was saved.
+          <button disabled={busy} onClick={() => setStale(false)}>
+            Keep editing
+          </button>
+          <button disabled={busy} onClick={() => perform("copy")}>
+            Save local draft as new workflow
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              leaving.current = true;
+              location.reload();
+            }}
+          >
+            Discard local edits and reload
+          </button>
+        </div>
+      )}
       {(error || fieldError) && (
         <div className="alert" role="alert">
           <AlertCircle size={16} />
@@ -276,7 +351,7 @@ export function Editor({ initial }: { initial: Workflow }) {
             </button>
           </div>
           <div className="palette-body">
-            {kinds.map((k) => (
+            {(graph.schemaVersion === 2 ? parallelKinds : kinds).map((k) => (
               <button
                 key={k}
                 className="palette-button"
@@ -311,7 +386,8 @@ export function Editor({ initial }: { initial: Workflow }) {
           graph={graph}
           selected={selected}
           select={select}
-          selectedEdge={edgeId} selectEdge={id=>select(id,true)}
+          selectedEdge={edgeId}
+          selectEdge={(id) => select(id, true)}
           add={add}
           connect={connect}
           remove={remove}
@@ -347,8 +423,22 @@ export function Editor({ initial }: { initial: Workflow }) {
             </button>
           </div>
           <div className="panel-body">
-            {mode==="node" && <label>Inspect node<select value={selected??""} onChange={e=>select(e.target.value||null)}>
-              <option value="">Choose node…</option>{graph.nodes.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}</select></label>}
+            {mode === "node" && (
+              <label>
+                Inspect node
+                <select
+                  value={selected ?? ""}
+                  onChange={(e) => select(e.target.value || null)}
+                >
+                  <option value="">Choose node…</option>
+                  {graph.nodes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {mode === "run" ? (
               <>
                 <h2>Simulation inputs</h2>
@@ -444,7 +534,10 @@ export function Editor({ initial }: { initial: Workflow }) {
                     <li key={i}>
                       <button
                         onClick={() =>
-                          select(issue.nodeId ?? issue.edgeId ?? null,!!issue.edgeId)
+                          select(
+                            issue.nodeId ?? issue.edgeId ?? null,
+                            !!issue.edgeId,
+                          )
                         }
                       >
                         {issue.message}

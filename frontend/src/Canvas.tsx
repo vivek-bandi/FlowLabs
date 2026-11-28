@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -10,6 +10,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useUpdateNodeInternals,
   type Edge,
   type Node,
   type NodeProps,
@@ -20,6 +21,7 @@ import { KindIcon } from "./shared";
 import {
   connectionIssue,
   kinds,
+  parallelKinds,
   labels,
   ports,
   type Graph,
@@ -34,6 +36,13 @@ type VisualNode = Node<
 >;
 function Tile({ data, selected }: NodeProps<VisualNode>) {
   const { item, result } = data;
+  const outputs = ports(item.type, item.config);
+  const signature = JSON.stringify(outputs);
+  const updateHandles = useUpdateNodeInternals();
+  useEffect(() => {
+    updateHandles(item.id);
+  }, [signature, item.id, updateHandles]);
+  const cancelled = result?.type === "node_cancelled";
   const failed = result?.type === "node_failed";
   return (
     <div
@@ -41,7 +50,18 @@ function Tile({ data, selected }: NodeProps<VisualNode>) {
         "tile " +
         item.type +
         (selected ? " selected" : "") +
-        (result ? (failed ? " failed" : " visited") : "")
+        (result
+          ? cancelled
+            ? " cancelled"
+            : failed
+              ? " failed"
+              : " visited"
+          : "")
+      }
+      style={
+        item.type === "fork"
+          ? { minHeight: Math.max(74, outputs.length * 22) }
+          : undefined
       }
       data-testid={"tile-" + item.id}
     >
@@ -55,7 +75,8 @@ function Tile({ data, selected }: NodeProps<VisualNode>) {
       <div className="tile-type">
         <KindIcon kind={item.type} />
         {labels[item.type]}
-        {result && (failed ? <X size={13} /> : <Check size={13} />)}
+        {result &&
+          (failed || cancelled ? <X size={13} /> : <Check size={13} />)}
       </div>
       <strong>{item.label}</strong>
       {item.type === "condition" ? (
@@ -66,15 +87,22 @@ function Tile({ data, selected }: NodeProps<VisualNode>) {
       ) : item.type === "action" || item.type === "delay" ? (
         <small>{item.config.durationMs ?? 0} ms</small>
       ) : null}
-      {ports(item.type).map((p, i) => (
+      {outputs.map((p, i) => (
         <Handle
-          key={p}
+          key={i}
           id={p}
           type="source"
           position={Position.Right}
           aria-label={p + " output of " + item.label}
           style={{
-            top: item.type === "condition" ? (i === 0 ? "34%" : "77%") : "50%",
+            top:
+              item.type === "fork"
+                ? ((i + 1) / (outputs.length + 1)) * 100 + "%"
+                : item.type === "condition"
+                  ? i === 0
+                    ? "34%"
+                    : "77%"
+                  : "50%",
           }}
         />
       ))}
@@ -91,8 +119,8 @@ interface Props {
   add?: (kind: Kind, pos: GraphNode["position"]) => void;
   connect?: (source: string, port: string, target: string) => void;
   remove?: (nodes: string[], edges: string[]) => void;
-  selectedEdge?:string|null;
-  selectEdge?:(id:string)=>void;
+  selectedEdge?: string | null;
+  selectEdge?: (id: string) => void;
   notice?: (text: string) => void;
 }
 function Surface({
@@ -104,7 +132,9 @@ function Surface({
   add,
   connect,
   remove,
-  notice, selectedEdge, selectEdge,
+  notice,
+  selectedEdge,
+  selectEdge,
 }: Props) {
   const { screenToFlowPosition } = useReactFlow();
   const results = useMemo(
@@ -112,7 +142,10 @@ function Surface({
       new Map(
         events
           ?.filter(
-            (e) => e.type === "node_completed" || e.type === "node_failed",
+            (e) =>
+              e.type === "node_completed" ||
+              e.type === "node_failed" ||
+              e.type === "node_cancelled",
           )
           .map((e) => [e.nodeId, e]),
       ),
@@ -134,7 +167,12 @@ function Surface({
       })),
     [graph.nodes, selected, results],
   );
-  const visited = new Set(events?.flatMap((e) => (e.edgeId ? [e.edgeId] : [])));
+  const visited = new Set(
+    events?.flatMap((e) => e.edgeIds ?? (e.edgeId ? [e.edgeId] : [])),
+  );
+  const forks = new Set(
+    graph.nodes.filter((n) => n.type === "fork").map((n) => n.id),
+  );
   const edges: Edge[] = graph.edges.map((e) => {
     const color = visited.has(e.id) ? "var(--accent)" : "var(--wire)";
     return {
@@ -143,6 +181,9 @@ function Surface({
       sourceHandle: e.sourcePort,
       target: e.target,
       type: "smoothstep",
+      label: forks.has(e.source) ? e.sourcePort : undefined,
+      labelStyle: { fill: "var(--ink)" },
+      labelBgStyle: { fill: "var(--surface)" },
       style: { stroke: color, strokeWidth: visited.has(e.id) ? 2.8 : 1.6 },
       markerEnd: { type: MarkerType.ArrowClosed, color },
       animated: false,
@@ -162,7 +203,7 @@ function Surface({
       onDrop={(e) => {
         e.preventDefault();
         const k = e.dataTransfer.getData("application/flowlab") as Kind;
-        if (kinds.includes(k))
+        if ((graph.schemaVersion === 2 ? parallelKinds : kinds).includes(k))
           add?.(k, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}
     >

@@ -6,6 +6,8 @@ import {
   CircleStop,
   Clock3,
   GitBranch,
+  GitFork,
+  GitMerge,
   History,
   Layers2,
   Moon,
@@ -14,9 +16,11 @@ import {
   Workflow as FlowIcon,
   XCircle,
 } from "lucide-react";
-import { api } from "./api";
+import { api, studioLink } from "./api";
 import { message, type Kind, type Status } from "./model";
 export const icons = {
+  fork: GitFork,
+  join: GitMerge,
   start: Play,
   action: Braces,
   condition: GitBranch,
@@ -57,7 +61,7 @@ export function Shell({
   return (
     <>
       <header className="global">
-        <a className="brand" href="/workflows">
+        <a className="brand" href={studioLink("/workflows")}>
           <span className="mark">
             <FlowIcon size={20} />
           </span>
@@ -65,11 +69,17 @@ export function Shell({
         </a>
         <span className="brand-divider" />
         <nav>
-          <a className={area === "workflows" ? "active" : ""} href="/workflows">
+          <a
+            className={area === "workflows" ? "active" : ""}
+            href={studioLink("/workflows")}
+          >
             <Layers2 size={15} />
             Workflows
           </a>
-          <a className={area === "history" ? "active" : ""} href="/runs">
+          <a
+            className={area === "history" ? "active" : ""}
+            href={studioLink("/runs")}
+          >
             <History size={15} />
             Run history
           </a>
@@ -121,7 +131,7 @@ export function Remote<T>({
         <h2>Couldn’t open this view</h2>
         <p>{error}</p>
         <button onClick={() => retry(attempt + 1)}>Retry</button>{" "}
-        <a href="/workflows">Open library</a>
+        <a href={studioLink("/workflows")}>Open library</a>
       </div>
     );
   return data === null ? (
@@ -141,7 +151,7 @@ export function Crumb({
 }) {
   return (
     <div className="crumb">
-      <a href={history ? "/runs" : "/workflows"}>
+      <a href={studioLink(history ? "/runs" : "/workflows")}>
         {history ? "Run history" : "Workflows"}
       </a>
       <ChevronRight size={13} />

@@ -1,9 +1,18 @@
-export type Kind = "start" | "action" | "condition" | "delay" | "end";
+export type Kind =
+  | "start"
+  | "action"
+  | "condition"
+  | "delay"
+  | "end"
+  | "fork"
+  | "join";
 export type Scalar = string | boolean | number;
 export type Fields = Record<string, Scalar>;
 export type Source = { kind: "input" } | { kind: "action"; nodeId: string };
 export type Status = "succeeded" | "failed";
 export interface Config {
+  branches?: string[];
+  joinId?: string;
   durationMs?: number;
   outcome?: Status;
   output?: Fields;
@@ -27,7 +36,7 @@ export interface Link {
   target: string;
 }
 export interface Graph {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   nodes: GraphNode[];
   edges: Link[];
 }
@@ -75,11 +84,17 @@ export interface Event {
     | "run_started"
     | "node_entered"
     | "node_completed"
+    | "node_cancelled"
     | "node_failed"
     | "run_finished";
   nodeId?: string;
   durationMs?: number;
   edgeId?: string;
+  edgeIds?: string[];
+  instanceId?: string;
+  branch?: string[];
+  predecessors?: string[];
+  arrivals?: { branch: string; instanceId: string; atMs: number }[];
   output?: Fields;
   decision?: Decision;
   condition?: Decision;
@@ -90,6 +105,7 @@ export interface Run {
   id: string;
   workflow: Snapshot;
   engineVersion: string;
+  traceFormatVersion?: 2;
   input: Fields;
   failActionId?: string;
   status: Status;
@@ -107,15 +123,24 @@ export interface RunSummary {
   createdAt: string;
 }
 export const kinds: Kind[] = ["start", "action", "condition", "delay", "end"];
+export const parallelKinds: Kind[] = [...kinds, "fork", "join"];
 export const labels: Record<Kind, string> = {
   start: "Start",
   action: "Action",
   condition: "Condition",
   delay: "Delay",
   end: "End",
+  fork: "Fork",
+  join: "Join",
 };
-export const ports = (kind: Kind) =>
-  kind === "condition" ? ["true", "false"] : kind === "end" ? [] : ["next"];
+export const ports = (kind: Kind, config?: Config) =>
+  kind === "fork"
+    ? (config?.branches ?? [])
+    : kind === "condition"
+      ? ["true", "false"]
+      : kind === "end"
+        ? []
+        : ["next"];
 
 export function connectionIssue(
   graph: Graph,
@@ -125,7 +150,7 @@ export function connectionIssue(
 ): string | null {
   const from = graph.nodes.find((n) => n.id === source),
     to = graph.nodes.find((n) => n.id === target);
-  if (!from || !to || !ports(from.type).includes(port))
+  if (!from || !to || !ports(from.type, from.config).includes(port))
     return "Choose an available output and destination.";
   if (to.type === "start") return "Start cannot receive a connection.";
   if (graph.edges.some((e) => e.source === source && e.sourcePort === port))
@@ -148,13 +173,15 @@ export function newNode(
   position: GraphNode["position"],
 ): GraphNode {
   const config: Config =
-    type === "action"
-      ? { durationMs: 100, outcome: "succeeded", output: {} }
-      : type === "condition"
-        ? { source: { kind: "input" }, operator: "eq", literal: true }
-        : type === "delay"
-          ? { durationMs: 1000 }
-          : {};
+    type === "fork"
+      ? { branches: ["first", "second"] }
+      : type === "action"
+        ? { durationMs: 100, outcome: "succeeded", output: {} }
+        : type === "condition"
+          ? { source: { kind: "input" }, operator: "eq", literal: true }
+          : type === "delay"
+            ? { durationMs: 1000 }
+            : {};
   return {
     id: crypto.randomUUID(),
     type,

@@ -7,7 +7,7 @@ import {
   Play,
 } from "lucide-react";
 import { Canvas } from "./Canvas";
-import { api, ApiError } from "./api";
+import { api, ApiError, studioLink } from "./api";
 import { Crumb, KindIcon, StatusLabel } from "./shared";
 import { time, type Run, type Workflow } from "./model";
 export function Result({ run }: { run: Run }) {
@@ -49,7 +49,12 @@ export function Result({ run }: { run: Run }) {
   const result = visible.find(
     (e) =>
       e.nodeId === selected &&
-      (e.type === "node_completed" || e.type === "node_failed"),
+      (e.type === "node_completed" ||
+        e.type === "node_failed" ||
+        e.type === "node_cancelled"),
+  );
+  const entered = visible.find(
+    (e) => e.type === "node_entered" && e.nodeId === selected,
   );
   const decision = result?.decision ?? result?.condition;
   const outcome = trace
@@ -69,7 +74,7 @@ export function Result({ run }: { run: Run }) {
         <StatusLabel status={run.status} />
         <span className="mono">{run.virtualDurationMs} ms</span>
         {source === "available" ? (
-          <a className="button" href={"/workflows/" + workflow.id}>
+          <a className="button" href={studioLink("/workflows/" + workflow.id)}>
             Open current workflow <ArrowUpRight />
           </a>
         ) : source === "deleted" ? (
@@ -168,8 +173,25 @@ export function Result({ run }: { run: Run }) {
                   <KindIcon kind={node.type} />
                   <strong>{node.label}</strong>
                 </div>
+                {entered?.instanceId && (
+                  <dl>
+                    <dt>Execution instance</dt>
+                    <dd>{entered.instanceId}</dd>
+                    <dt>Branch</dt>
+                    <dd>{entered.branch?.join(" / ") || "Main"}</dd>
+                    {entered.predecessors?.length ? (
+                      <>
+                        <dt>Predecessors</dt>
+                        <dd>{entered.predecessors.join(", ")}</dd>
+                      </>
+                    ) : null}
+                  </dl>
+                )}
                 {result ? (
                   <>
+                    {result.type === "node_cancelled" && (
+                      <p>Cancelled after a sibling failed.</p>
+                    )}
                     <div className="metrics">
                       <span>
                         Virtual duration<strong>{result.durationMs} ms</strong>

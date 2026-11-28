@@ -9,3 +9,11 @@
 | 5. Qualify V0.1 | Expand examples, themes, accessibility and playback in response to review of the working core. Add CI checks and finish local startup and retention guidance. | Qualify the approved V0.1 journeys through the normal UI. Decide on cursor pagination when measured listing needs justify it. |
 
 The owner approved delivery of milestones 2–5 as a sequence of locally verified commits. See the README for the implemented release and verification commands.
+
+## Reliability release
+
+| Milestone | Review evidence |
+| --- | --- |
+| 6. Correctness and recovery | Exact JSON fields survive replay. Invalid input sends no save or run. Stale drafts can be copied, interrupted runs recovered and historical data restored. |
+| 7. Deterministic parallel execution | Named fork branches and paired joins can be authored, saved and inspected. Fulfillment releases at 140 ms and succeeds at 150 ms. Test equal-time ordering, cancelled work, version isolation and retained v1 snapshots. |
+| 8. Critical-path analysis | Derive intervals, tied critical branches and join slack from causal evidence. Qualify a timeline and accessible table against revisions and deleted sources. |

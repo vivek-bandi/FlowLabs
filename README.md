@@ -21,12 +21,18 @@ Open [the workflow library](http://localhost:8080). The first build downloads Ja
 
 Use **New workflow** for a blank canvas or another example. Drag or click palette nodes. Connect handles or select a destination in the inspector. Select a node or edge to remove it. Edit the workflow name in the editor header. Save incomplete drafts and use **Check** to locate readiness issues. Run saves pending edits before executing.
 
+## Inspect parallel order fulfillment
+
+In the library choose **Parallel**, then **Use fulfillment example** and **Run simulation**. Preparation takes 20 ms. Inventory and payment then run concurrently for 80 and 120 ms. In the event list, the Join enters at 140 ms and the order finishes at 150 ms. In **Run setup**, forcing inventory failure ends the run at 100 ms and cancels the outstanding payment. The result canvas and inspector show the recorded outcomes.
+
+Choose **New workflow** in the Parallel library to build a graph with Fork and Join nodes. Add a Join, select it in the Fork inspector and connect every named branch. Sequential workflows have a **Create parallel copy** command. It creates a revision 1 copy of the current draft. The original workflow and run links continue to open with their original semantics.
+
 ## Develop and verify
 
 The Compose build packages the Vite frontend inside the Spring Boot JAR. For frontend development against the running application, use `cd frontend && npm ci && npm run dev`. Vite proxies requests to port 8080. Native builds require Node 24 and Java 21. On macOS set `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` before invoking Maven.
 
 ```sh
-node --test tests/contracts.test.mjs
+node --test tests/*.test.mjs
 (cd backend && ./mvnw verify)
 (cd frontend && npm ci && npm test && npm run build)
 ```
@@ -53,6 +59,6 @@ With installed Google Chrome, use `CHROME_CHANNEL=chrome` in the browser test en
 | `tests/` | Dependency-free contract and fixture checks |
 | `.github/workflows/` | Build, database and browser verification |
 
-Graphs support up to 100 nodes and 200 edges with one active execution path. Inputs and outputs are flat scalar objects. History is retained locally and listed without pagination. Public hosting, authentication, collaboration, parallel execution, retries, outbound integrations and workflow-version comparison remain outside this release.
+Graphs support up to 100 nodes and 200 edges. Graph format 2 supports up to eight branches per fork. Inputs and outputs are flat scalar objects. History is retained locally and listed without pagination. Public hosting, authentication, collaboration, retries, outbound integrations and workflow-version comparison remain outside this release.
 
 For IntelliJ, select the same installed Java 21 SDK for the project, language level and Maven runner. IDE metadata stays local. After a save conflict, **Save local draft as new workflow** creates an independent copy of the edits. After an interrupted run, use **Recover run** in the same browser tab.

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Trash2, Unplug } from "lucide-react";
-import {exactInteger} from "./fields";
+import { exactInteger } from "./fields";
 import { KindIcon } from "./shared";
 import {
   labels,
@@ -39,7 +39,8 @@ export function JsonField({
             setInvalid("");
             onError("");
           } catch (cause) {
-            const s = cause instanceof Error ? cause.message : "Invalid fields.";
+            const s =
+              cause instanceof Error ? cause.message : "Invalid fields.";
             setInvalid(s);
             onError(s);
           }
@@ -49,18 +50,43 @@ export function JsonField({
     </label>
   );
 }
-function IntegerInput({value, duration, change, error}:{value?:number;duration?:boolean;change:(v:number|undefined)=>void;error:(s:string)=>void}){
-  const [raw,setRaw]=useState(String(value??""));
-  return <input inputMode="decimal" value={raw} onChange={event=>{
-    const text=event.target.value;
-    setRaw(text);
-    try {
-      const integer=text===""?undefined:exactInteger(text);
-      if(!duration && integer===undefined) throw Error("Enter an integer.");
-      if(duration && integer!==undefined && (integer<0 || integer>86400000)) throw Error("Duration must be 0–86400000 ms.");
-      change(integer); error("");
-    } catch(cause){error(cause instanceof Error?cause.message:"Invalid integer.")}
-  }}/>;
+function IntegerInput({
+  value,
+  duration,
+  change,
+  error,
+}: {
+  value?: number;
+  duration?: boolean;
+  change: (v: number | undefined) => void;
+  error: (s: string) => void;
+}) {
+  const [raw, setRaw] = useState(String(value ?? ""));
+  return (
+    <input
+      inputMode="decimal"
+      value={raw}
+      onChange={(event) => {
+        const text = event.target.value;
+        setRaw(text);
+        try {
+          const integer = text === "" ? undefined : exactInteger(text);
+          if (!duration && integer === undefined)
+            throw Error("Enter an integer.");
+          if (
+            duration &&
+            integer !== undefined &&
+            (integer < 0 || integer > 86400000)
+          )
+            throw Error("Duration must be 0–86400000 ms.");
+          change(integer);
+          error("");
+        } catch (cause) {
+          error(cause instanceof Error ? cause.message : "Invalid integer.");
+        }
+      }}
+    />
+  );
 }
 interface Props {
   node: GraphNode;
@@ -80,9 +106,10 @@ export function Inspector({
   disconnect,
   error,
 }: Props) {
-  const invalid=useRef(new Map<string,string>());
-  function fieldError(key:string,reason:string){
-    if(reason) invalid.current.set(key,reason); else invalid.current.delete(key);
+  const invalid = useRef(new Map<string, string>());
+  function fieldError(key: string, reason: string) {
+    if (reason) invalid.current.set(key, reason);
+    else invalid.current.delete(key);
     error([...invalid.current.values()].join(" "));
   }
   const c = node.config;
@@ -104,8 +131,83 @@ export function Inspector({
       {(node.type === "action" || node.type === "delay") && (
         <label>
           Duration (ms)
-          <IntegerInput duration value={c.durationMs} change={durationMs=>set({durationMs})} error={reason=>fieldError("duration",reason)} />
+          <IntegerInput
+            duration
+            value={c.durationMs}
+            change={(durationMs) => set({ durationMs })}
+            error={(reason) => fieldError("duration", reason)}
+          />
         </label>
+      )}
+      {node.type === "fork" && (
+        <>
+          <label>
+            Paired Join
+            <select
+              value={c.joinId ?? ""}
+              onChange={(e) => set({ joinId: e.target.value || undefined })}
+            >
+              <option value="">Choose Join…</option>
+              {graph.nodes
+                .filter((n) => n.type === "join")
+                .map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.label}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <h3>Named branches</h3>
+          {(c.branches ?? []).map((branch, index) => {
+            const connected = graph.edges.some(
+              (e) => e.source === node.id && e.sourcePort === branch,
+            );
+            return (
+              <label key={index}>
+                Branch {index + 1}
+                <div className="inline">
+                  <input
+                    aria-label={"Branch " + (index + 1)}
+                    disabled={connected}
+                    value={branch}
+                    onChange={(e) =>
+                      set({
+                        branches: c.branches!.map((p, i) =>
+                          i === index ? e.target.value : p,
+                        ),
+                      })
+                    }
+                  />
+                  <button
+                    aria-label={"Remove branch " + (index + 1)}
+                    disabled={connected || c.branches!.length <= 2}
+                    onClick={() =>
+                      set({
+                        branches: c.branches!.filter((_, i) => i !== index),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              </label>
+            );
+          })}
+          <p className="hint">
+            Use lowercase branch names. Disconnect a branch to rename it.
+          </p>
+          <button
+            disabled={(c.branches?.length ?? 0) >= 8}
+            onClick={() => {
+              const branches = c.branches ?? [];
+              let i = 1;
+              while (branches.includes("branch" + i)) i++;
+              set({ branches: [...branches, "branch" + i] });
+            }}
+          >
+            Add branch
+          </button>
+        </>
       )}
       {node.type === "action" && (
         <>
@@ -139,7 +241,7 @@ export function Inspector({
             label="Fixed output"
             value={c.output ?? {}}
             onValid={(output) => set({ output })}
-            onError={reason=>fieldError("output",reason)}
+            onError={(reason) => fieldError("output", reason)}
           />
         </>
       )}
@@ -205,7 +307,8 @@ export function Inspector({
             Value type
             <select
               value={typeof (c.literal ?? true)}
-              onChange={(e) => {fieldError("literal","");
+              onChange={(e) => {
+                fieldError("literal", "");
                 set({
                   literal:
                     e.target.value === "boolean"
@@ -213,8 +316,8 @@ export function Inspector({
                       : e.target.value === "number"
                         ? 0
                         : "",
-                });}
-              }
+                });
+              }}
             >
               <option value="boolean">Boolean</option>
               <option value="string">Text</option>
@@ -231,16 +334,25 @@ export function Inspector({
                 <option>true</option>
                 <option>false</option>
               </select>
-            ) : typeof c.literal==="number" ? <IntegerInput value={c.literal} change={literal=>set({literal})} error={reason=>fieldError("literal",reason)} /> : (
-              <input value={String(c.literal??"")} onChange={e=>set({literal:e.target.value})}/>
+            ) : typeof c.literal === "number" ? (
+              <IntegerInput
+                value={c.literal}
+                change={(literal) => set({ literal })}
+                error={(reason) => fieldError("literal", reason)}
+              />
+            ) : (
+              <input
+                value={String(c.literal ?? "")}
+                onChange={(e) => set({ literal: e.target.value })}
+              />
             )}
           </label>
         </>
       )}
-      {ports(node.type).length > 0 && (
+      {ports(node.type, node.config).length > 0 && (
         <div className="subsection">
           <h3>Connections</h3>
-          {ports(node.type).map((port) => {
+          {ports(node.type, node.config).map((port) => {
             const edge = graph.edges.find(
               (e) => e.source === node.id && e.sourcePort === port,
             );

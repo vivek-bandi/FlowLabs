@@ -309,7 +309,7 @@ nav a.active {
   width: 18px;
   border-top: 1px solid var(--wire);
 }
-.fork {
+.preview .fork {
   width: 20px;
   height: 42px;
   border: 1px solid var(--wire);
@@ -907,3 +907,9 @@ pre {
     min-height: 180px;
   }
 }
+
+.tile.cancelled { border-style: dashed; }
+
+.format-links { display:flex; gap:1.2rem; margin:0 0 1.25rem; }
+.format-links a { color:var(--muted); padding:.3rem 0; }
+.format-links a[aria-current] { color:var(--ink); border-bottom:2px solid var(--accent); }

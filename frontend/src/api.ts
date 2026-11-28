@@ -4,17 +4,22 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly issues: Issue[],
-    readonly code?:string,
+    readonly code?: string,
   ) {
     super(message);
   }
 }
+export const format =
+  new URLSearchParams(location.search).get("format") === "2" ? 2 : 1;
+export const studioLink = (path: string, version = format) =>
+  path + (version === 2 ? "?format=2" : "");
 export async function api<T>(
   path: string,
   method = "GET",
   data?: unknown,
+  version = format,
 ): Promise<T> {
-  const response = await fetch("/api/v1" + path, {
+  const response = await fetch("/api/v" + version + path, {
     method,
     headers: data === undefined ? {} : { "Content-Type": "application/json" },
     body: data === undefined ? undefined : JSON.stringify(data),

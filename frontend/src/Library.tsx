@@ -9,7 +9,7 @@ import {
   Trash2,
   Workflow as FlowIcon,
 } from "lucide-react";
-import { api } from "./api";
+import { api, format, studioLink } from "./api";
 import { KindIcon, Remote, StatusLabel } from "./shared";
 import {
   message,
@@ -19,13 +19,35 @@ import {
   type Workflow,
 } from "./model";
 
-const templates: Record<string, string> = {
-  "payment-processing": "Payment processing",
-  "order-processing": "Order processing",
-  "notification-delivery": "Notification delivery",
-  "user-registration": "User registration",
-  "document-approval": "Document approval",
-};
+const templates: Record<string, string> =
+  format === 2
+    ? { "order-fulfillment": "Order fulfillment" }
+    : {
+        "payment-processing": "Payment processing",
+        "order-processing": "Order processing",
+        "notification-delivery": "Notification delivery",
+        "user-registration": "User registration",
+        "document-approval": "Document approval",
+      };
+const featured = format === 2 ? "order-fulfillment" : "payment-processing";
+function FormatLinks({ path }: { path: string }) {
+  return (
+    <nav className="format-links" aria-label="Workflow format">
+      <a
+        href={studioLink(path, 1)}
+        aria-current={format === 1 ? "page" : undefined}
+      >
+        Sequential
+      </a>
+      <a
+        href={studioLink(path, 2)}
+        aria-current={format === 2 ? "page" : undefined}
+      >
+        Parallel
+      </a>
+    </nav>
+  );
+}
 function PaymentPreview() {
   return (
     <div className="preview" aria-hidden="true">
@@ -50,8 +72,8 @@ function PaymentPreview() {
 export function Library() {
   const [mode, setMode] = useState<"create" | "delete" | null>(null),
     [chosen, choose] = useState<Summary | null>(null);
-  const [example, setExample] = useState("payment-processing"),
-    [name, setName] = useState("Payment processing"),
+  const [example, setExample] = useState(featured),
+    [name, setName] = useState(templates[featured]!),
     [filter, setFilter] = useState("");
   const [version, refresh] = useState(0),
     [error, setError] = useState(""),
@@ -64,7 +86,7 @@ export function Library() {
   function openCreate(template: string) {
     setError("");
     setExample(template);
-    setName(template ? "Payment processing" : "Untitled workflow");
+    setName(template ? templates[template]! : "Untitled workflow");
     setMode("create");
   }
   async function act(action: () => Promise<void>) {
@@ -83,7 +105,7 @@ export function Library() {
       name,
       ...(example ? { exampleId: example } : {}),
     });
-    location.assign("/workflows/" + wf.id);
+    location.assign(studioLink("/workflows/" + wf.id));
   };
   return (
     <main className="listing">
@@ -97,19 +119,25 @@ export function Library() {
           New workflow
         </button>
       </div>
+      <FormatLinks path="/workflows" />
       <article className="example">
         <div>
           <div className="eyebrow">
             <GitBranch size={14} />
             Example workflow
           </div>
-          <h2>Payment processing</h2>
-          <p>Inspect an authorization decision or force a payment failure.</p>
-          <button onClick={() => openCreate("payment-processing")}>
-            Use payment example <ArrowRight />
+          <h2>{templates[featured]}</h2>
+          <p>
+            {format === 2
+              ? "Reserve inventory and authorize payment in parallel, then inspect when fulfillment can begin."
+              : "Inspect an authorization decision or force a payment failure."}
+          </p>
+          <button onClick={() => openCreate(featured)}>
+            {format === 2 ? "Use fulfillment example" : "Use payment example"}{" "}
+            <ArrowRight />
           </button>
         </div>
-        <PaymentPreview />
+        {format === 1 && <PaymentPreview />}
       </article>
       <div className="section-title small">
         <h2>Your workflows</h2>
@@ -131,7 +159,7 @@ export function Library() {
               <div className="empty">
                 <Layers2 />
                 <h3>Your library is empty</h3>
-                <p>Create a workflow or start with the payment example.</p>
+                <p>Create a workflow or start with the example above.</p>
               </div>
             ) : (
               <table>
@@ -152,7 +180,10 @@ export function Library() {
                     .map((w) => (
                       <tr key={w.id}>
                         <td>
-                          <a className="row-name" href={"/workflows/" + w.id}>
+                          <a
+                            className="row-name"
+                            href={studioLink("/workflows/" + w.id)}
+                          >
                             <FlowIcon size={17} />
                             {w.name}
                           </a>
@@ -283,6 +314,7 @@ export function History() {
     <main className="listing">
       <div className="eyebrow">Workspace</div>
       <h1>Run history</h1>
+      <FormatLinks path="/runs" />
       <div className="section-title small">
         <label className="search">
           <Search size={15} />
@@ -326,7 +358,10 @@ export function History() {
                     {shown.map((r) => (
                       <tr key={r.id}>
                         <td>
-                          <a className="row-name" href={"/runs/" + r.id}>
+                          <a
+                            className="row-name"
+                            href={studioLink("/runs/" + r.id)}
+                          >
                             {r.workflowName} <small>r{r.revision}</small>
                           </a>
                         </td>
