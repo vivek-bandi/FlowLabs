@@ -21,11 +21,35 @@ class DatabaseTest {
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
             .withTmpFs(Map.of("/var/lib/postgresql/data", "rw"));
     static final String appPassword = UUID.randomUUID().toString();
+    static final UUID legacyWorkflow=UUID.randomUUID(), legacyRun=UUID.randomUUID();
+    private static JsonNode paymentFixture(String name) throws Exception {
+        return Contract.JSON.readTree(java.nio.file.Path.of("../docs/fixtures/payment",name+".json").toFile());
+    }
     @DynamicPropertySource static void database(DynamicPropertyRegistry props) throws Exception {
         postgres.start();
         try (var connection=DriverManager.getConnection(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());
              var sql=connection.createStatement()) {
             sql.execute("create role flowlab_app login password '" + appPassword + "'");
+        }
+        // Bootstrap an installed v1 database before Spring applies the new migration.
+        org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword())
+                .target("1").load().migrate();
+        try (var connection=DriverManager.getConnection(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());
+             var workflow=connection.prepareStatement("""
+                insert into workflows(id,name,definition) values(?,'Legacy',jsonb_set(?::jsonb,'{schemaVersion}','1.0'))
+                """);
+             var run=connection.prepareStatement("""
+                insert into simulation_runs(id,workflow_id,workflow_revision,workflow_name,definition_snapshot,
+                engine_version,input,status,virtual_duration_ms,trace)
+                select ?,id,revision,name,definition,'1','{}','succeeded',120,?::jsonb from workflows where id=?
+                """)) {
+            workflow.setObject(1,legacyWorkflow);
+            workflow.setString(2,paymentFixture("workflow").get("definition").toString());
+            workflow.executeUpdate();
+            run.setObject(1,legacyRun);
+            run.setString(2,paymentFixture("approval.trace").get("trace").toString());
+            run.setObject(3,legacyWorkflow);
+            run.executeUpdate();
         }
         props.add("spring.datasource.url",postgres::getJdbcUrl);
         props.add("spring.datasource.password",() -> appPassword);
@@ -38,7 +62,10 @@ class DatabaseTest {
     final HttpClient client = HttpClient.newHttpClient();
     record Reply(int status,JsonNode data) {}
     Reply api(String method,String path,JsonNode body) throws Exception {
-        var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1"+path))
+        return api(1,method,path,body);
+    }
+    Reply api(int version,String method,String path,JsonNode body) throws Exception {
+        var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v"+version+path))
                 .header("Content-Type","application/json");
         var reply=client.send(builder.method(method,body==null ? HttpRequest.BodyPublishers.noBody() :
                 HttpRequest.BodyPublishers.ofString(body.toString())).build(),HttpResponse.BodyHandlers.ofString());
@@ -79,6 +106,20 @@ class DatabaseTest {
         assertEquals(1,historyCount);
     }
 
+    @Test void migrationPreservesOldRunsAndIntegralGraphVersionSpellings() throws Exception {
+        String path="/workflows/"+legacyWorkflow;
+        var old=api("GET",path,null);
+        assertEquals(200,old.status);
+        assertTrue(old.data.at("/validation/runnable").asBoolean());
+        var original=api("GET","/runs/"+legacyRun,null);
+        assertEquals(200,original.status);
+        assertFalse(original.data.has("traceFormatVersion"));
+        assertEquals(paymentFixture("approval.trace").get("trace"),original.data.get("trace"));
+        assertEquals(204,api("DELETE",path+"?expectedRevision=1",null).status);
+        assertEquals(original,api("GET","/runs/"+legacyRun,null));
+        assertEquals(original,api("POST",path+"/runs",request().put("runId",legacyRun.toString())));
+    }
+
     @Test void competingPayloadsHaveOneWinner() throws Exception {
         var path="/workflows/"+payment().path("id").asText()+"/runs";
         var first=request();
@@ -87,6 +128,41 @@ class DatabaseTest {
         assertEquals(List.of(201,409),results.stream().map(Reply::status).sorted().toList(),results.toString());
         assertEquals("RUN_ID_CONFLICT",results.stream().filter(r -> r.status==409).findFirst().orElseThrow().data.path("code").asText());
     }
+    @Test void parallelRunsRetryAcrossDeletionAndCannotCrossVersionBoundaries() throws Exception {
+        var create=Contract.object("{\"name\":\"Order\",\"exampleId\":\"order-fulfillment\"}");
+        var wf=api(2,"POST","/workflows",create);
+        assertEquals(201,wf.status,wf.toString());
+        String path="/workflows/"+wf.data.path("id").asText();
+        assertTrue(wf.data.at("/validation/runnable").asBoolean());
+        assertEquals(404,api("GET",path,null).status);
+        assertEquals(404,api("DELETE",path+"?expectedRevision=1",null).status);
+        assertFalse(api("POST","/validation",wf.data.path("definition")).data.path("runnable").asBoolean());
+        var request=request();
+        var replies=race(()->api(2,"POST",path+"/runs",request),()->api(2,"POST",path+"/runs",request));
+        assertEquals(List.of(200,201),replies.stream().map(Reply::status).sorted().toList(),replies.toString());
+        var run=replies.getFirst().data;
+        assertEquals(150,run.path("virtualDurationMs").asInt());
+        try (var contract=getClass().getResourceAsStream("/contracts/openapi-v2.json")) {
+            var schema=Contract.object("{\"$ref\":\"#/components/schemas/Run\"}");
+            schema.set("components",Contract.JSON.readTree(contract).get("components"));
+            var validator=com.networknt.schema.JsonSchemaFactory.getInstance(com.networknt.schema.SpecVersion.VersionFlag.V202012)
+                    .getSchema(schema);
+            assertEquals(Set.of(),validator.validate(run));
+        }
+        assertEquals("2",run.path("engineVersion").asText());
+        assertEquals(2,run.path("traceFormatVersion").asInt());
+        assertEquals(409,api("POST",path+"/runs",request).status);
+        var edit=Contract.object("{\"name\":\"Updated\",\"expectedRevision\":1}");
+        edit.set("definition",wf.data.get("definition"));
+        assertEquals(200,api(2,"PUT",path,edit).status);
+        assertEquals(409,api(2,"POST",path+"/runs",request()).status);
+        assertEquals(204,api(2,"DELETE",path+"?expectedRevision=2",null).status);
+        assertEquals(run,api(2,"GET","/runs/"+run.path("id").asText(),null).data);
+        assertEquals(run,api(2,"POST",path+"/runs",request).data);
+        assertEquals(404,api("GET","/runs/"+run.path("id").asText(),null).status);
+        assertEquals(replies.getLast().data,run);
+    }
+
     private List<Reply> race(Callable<Reply> left,Callable<Reply> right) throws Exception {
         var start=new CyclicBarrier(2);
         try (var threads=Executors.newVirtualThreadPerTaskExecutor()) {

@@ -23,6 +23,9 @@ public class Workflows {
         try (var stream = getClass().getResourceAsStream("/contracts/fixtures/payment/workflow.json")) {
             examples.put("payment-processing", Contract.JSON.readTree(stream).get("definition"));
         }
+        try (var stream = getClass().getResourceAsStream("/contracts/fixtures/fulfillment/workflow.json")) {
+            examples.put("order-fulfillment",Contract.JSON.readTree(stream));
+        }
         for (var key : List.of("order-processing","notification-delivery","user-registration","document-approval")) {
             try (var stream = getClass().getResourceAsStream("/examples/" + key + ".json")) {
                 examples.put(key, Contract.JSON.readTree(stream));
@@ -36,9 +39,9 @@ public class Workflows {
                 Contract.object(r.getString("definition"))),r.getTimestamp("created_at").toInstant().toString(),
                 r.getTimestamp("updated_at").toInstant().toString());
     }
-    public Saved get(UUID id,boolean lock) {
-        return db.sql("select * from workflows where id=?" + (lock ? " for share" : ""))
-                .param(id).query(this::row).optional().orElseThrow(Workflows::missing);
+    public Saved get(int version,UUID id,boolean lock) {
+        return db.sql("select * from workflows where id=? and definition->'schemaVersion'=to_jsonb(cast(? as integer))" + (lock ? " for share" : ""))
+                .params(id,version).query(this::row).optional().orElseThrow(Workflows::missing);
     }
     public ObjectNode view(Saved saved) {
         ObjectNode doc = Contract.JSON.valueToTree(saved.snapshot());
@@ -46,20 +49,20 @@ public class Workflows {
         doc.set("validation",Contract.JSON.valueToTree(validation.check(saved.snapshot().definition()).report()));
         return doc;
     }
-    public List<?> list() {
+    public List<?> list(int version) {
         return db.sql("""
                 select id, name, revision, updated_at, jsonb_array_length(definition->'nodes') as count
-                from workflows order by updated_at desc, id desc
-                """).query((r,i) -> Map.of("id",r.getObject("id"),"name",r.getString("name"),"revision",r.getLong("revision"),
+                from workflows where definition->'schemaVersion'=to_jsonb(cast(? as integer)) order by updated_at desc, id desc
+                """).param(version).query((r,i) -> Map.of("id",r.getObject("id"),"name",r.getString("name"),"revision",r.getLong("revision"),
                 "updatedAt",r.getTimestamp("updated_at").toInstant().toString(),"nodeCount",r.getInt("count"))).list();
     }
-    public Saved create(String name,String example,JsonNode draft) {
+    public Saved create(int version,String name,String example,JsonNode draft) {
         if (draft != null) {
-            var checked = validation.check(draft);
+            var checked = validation.check(draft,version);
             if (!checked.structure().isEmpty()) throw Problem.invalid(checked.structure());
             return insert(name,draft);
         }
-        var definition = example == null ? Contract.object("{\"schemaVersion\":1,\"nodes\":[],\"edges\":[]}") : examples.get(example);
+        var definition = example == null ? Contract.object("{\"nodes\":[],\"edges\":[]}").put("schemaVersion",version) : examples.get(example);
         return insert(name,definition);
     }
     private Saved insert(String name, JsonNode definition) {
@@ -67,28 +70,28 @@ public class Workflows {
                 .params(UUID.randomUUID(),name,definition.toString()).query(this::row).single();
     }
     @Transactional
-    public Saved save(UUID id,JsonNode data) {
-        var checked = validation.check(data.get("definition"));
+    public Saved save(int version,UUID id,JsonNode data) {
+        var checked = validation.check(data.get("definition"),version);
         if (!checked.structure().isEmpty()) throw Problem.invalid(checked.structure());
         return db.sql("""
                 update workflows set name=?,definition=?::jsonb,revision=revision+1,updated_at=clock_timestamp()
-                where id=? and revision=? returning *
-                """).params(data.get("name").asText(),data.get("definition").toString(),id,data.get("expectedRevision").asLong())
-                .query(this::row).optional().orElseThrow(() -> conflictOrMissing(id));
+                where id=? and revision=? and definition->'schemaVersion'=to_jsonb(cast(? as integer)) returning *
+                """).params(data.get("name").asText(),data.get("definition").toString(),id,data.get("expectedRevision").asLong(),version)
+                .query(this::row).optional().orElseThrow(() -> conflictOrMissing(version,id));
     }
     @Transactional
-    public Saved duplicate(UUID id,long revision) {
-        var saved = get(id,true).snapshot();
+    public Saved duplicate(int version,UUID id,long revision) {
+        var saved = get(version,id,true).snapshot();
         if (saved.revision()!=revision) throw Problem.stale();
         return insert(saved.name()+" (copy)",saved.definition());
     }
     @Transactional
-    public void delete(UUID id,long revision) {
-        if (db.sql("delete from workflows where id=? and revision=?").params(id,revision).update()==0)
-            throw conflictOrMissing(id);
+    public void delete(int version,UUID id,long revision) {
+        if (db.sql("delete from workflows where id=? and revision=? and definition->'schemaVersion'=to_jsonb(cast(? as integer))").params(id,revision,version).update()==0)
+            throw conflictOrMissing(version,id);
     }
-    private Problem conflictOrMissing(UUID id) {
-        get(id,false);
+    private Problem conflictOrMissing(int version,UUID id) {
+        get(version,id,false);
         return Problem.stale();
     }
     public static Problem missing() { return new Problem(404,"WORKFLOW_NOT_FOUND","Workflow no longer exists."); }

@@ -10,13 +10,13 @@ final class ParallelEngine {
     static final long MAX_TIME = 7L * 86400000;
     static final int MAX_EVENTS = 202, MAX_BYTES = 2 * 1024 * 1024;
     private record Arrival(String port,String predecessor,long at) {}
-    private record Visit(Graph.Node node,String lane,List<String> predecessors,List<Arrival> arrivals) {}
+    private record Visit(Graph.Node node,List<String> lane,List<String> predecessors,List<Arrival> arrivals) {}
     private record Instance(int number,Visit visit,long started) {
         String id() { return "i"+number; }
     }
     private record Task(long at,Visit visit,Instance completion) {}
     private final PriorityQueue<Task> queue = new PriorityQueue<>(Comparator.comparingLong(Task::at)
-            .thenComparing(t -> t.completion()==null).thenComparing(t -> t.visit().lane())
+            .thenComparing(t -> t.completion()==null).thenComparing(t -> t.visit().lane(),ParallelEngine::compareLanes)
             .thenComparing(t -> t.visit().node().id()));
     private final Map<String,Graph.Node> nodes = new HashMap<>();
     private final Map<String,Map<String,Graph.Edge>> outgoing = new HashMap<>();
@@ -40,10 +40,18 @@ final class ParallelEngine {
         for (var edge:graph.edges()) outgoing.computeIfAbsent(edge.source(),k->new TreeMap<>()).put(edge.sourcePort(),edge);
     }
 
+    private static int compareLanes(List<String> left,List<String> right) {
+        for (int i=0;i<Math.min(left.size(),right.size());i++) {
+            int order=left.get(i).compareTo(right.get(i));
+            if (order!=0) return order;
+        }
+        return Integer.compare(left.size(),right.size());
+    }
+
     Engine.Result run() {
         event("run_started");
         var start=nodes.values().stream().filter(n->n.type().equals("start")).findFirst().orElseThrow();
-        enqueue(new Visit(start,"",List.of(),List.of()));
+        enqueue(new Visit(start,List.of(),List.of(),List.of()));
         while (!queue.isEmpty()) {
             var task=queue.remove();
             now=task.at();
@@ -64,7 +72,9 @@ final class ParallelEngine {
                     var edges=result.putArray("edgeIds");
                     for (var edge:outgoing.get(node.id()).values()) {
                         edges.add(edge.id());
-                        advance(edge,instance.visit().lane()+"/"+edge.sourcePort(),instance.id());
+                        var lane=new ArrayList<>(instance.visit().lane());
+                        lane.add(edge.sourcePort());
+                        advance(edge,lane,instance.id());
                     }
                 } else {
                     var edge=outgoing.get(node.id()).get(port);
@@ -78,19 +88,18 @@ final class ParallelEngine {
 
     private void enqueue(Visit visit) { queue.add(new Task(now,visit,null)); }
 
-    private void advance(Graph.Edge edge,String lane,String predecessor) {
+    private void advance(Graph.Edge edge,List<String> lane,String predecessor) {
         var target=nodes.get(edge.target());
         if (!target.type().equals("join")) {
             enqueue(new Visit(target,lane,List.of(predecessor),List.of()));
             return;
         }
-        int split=lane.lastIndexOf('/');
-        String branch=lane.substring(split+1);
+        String branch=lane.getLast();
         var arrivals=waiting.computeIfAbsent(target.id(),k->new TreeMap<>());
         arrivals.put(branch,new Arrival(branch,predecessor,now));
         if (arrivals.size()==joinSizes.get(target.id())) {
             var causes=arrivals.values().stream().map(Arrival::predecessor).distinct().toList();
-            enqueue(new Visit(target,lane.substring(0,split),causes,List.copyOf(arrivals.values())));
+            enqueue(new Visit(target,lane.subList(0,lane.size()-1),causes,List.copyOf(arrivals.values())));
             waiting.remove(target.id());
         }
     }
@@ -131,9 +140,9 @@ final class ParallelEngine {
         branch(result,instance.visit().lane());
         return result;
     }
-    private static void branch(ObjectNode event,String lane) {
+    private static void branch(ObjectNode event,List<String> lane) {
         var array=event.putArray("branch");
-        if (!lane.isEmpty()) for (var part:lane.substring(1).split("/")) array.add(part);
+        lane.forEach(array::add);
     }
     private ObjectNode event(String type) {
         if (trace.size()>=MAX_EVENTS) throw new Engine.Limit("Parallel trace exceeds 202 events.");

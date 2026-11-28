@@ -93,6 +93,39 @@ class ParallelTest {
         assertTrue(checked.report().issues().stream().anyMatch(i->i.code().equals(code)&&nodeId.equals(i.nodeId())),checked.report().toString());
     }
 
+    @Test void nestedForksAndEightDirectBranchesCollapseOnlyAtTheirOwnJoins() {
+        var inner=node("reserve");
+        inner.put("type","fork");
+        var fork=inner.putObject("config").put("joinId","inventory-ready");
+        var branches=fork.putArray("branches");
+        var join=node("ready").deepCopy().put("id","inventory-ready");
+        doc.withArray("nodes").add(join);
+        ((ObjectNode)doc.at("/edges/4")).put("source","inventory-ready");
+        for (int i=0;i<8;i++) {
+            String branch="stock"+i;
+            branches.add(branch);
+            doc.withArray("edges").addObject().put("id",branch).put("source","reserve")
+                    .put("sourcePort",branch).put("target","inventory-ready");
+        }
+        var result=run(null);
+        assertEquals(150,result.virtualDurationMs());
+        var innerEntry=result.trace().valueStream().filter(e->e.path("nodeId").asText().equals("inventory-ready")
+                && e.has("arrivals")).findFirst().orElseThrow();
+        assertEquals(8,innerEntry.get("arrivals").size());
+        assertEquals(1,innerEntry.get("predecessors").size());
+        assertEquals("inventory",innerEntry.at("/branch/0").asText());
+        assertEquals(20,innerEntry.get("atMs").asLong());
+    }
+
+    @Test void zeroTimeFailureRecordsAQueuedBranchWithoutPublishingItsOutput() {
+        ((ObjectNode)node("reserve").get("config")).put("durationMs",0);
+        var result=run("reserve");
+        assertEquals(20,result.virtualDurationMs());
+        var last=result.trace().get(result.trace().size()-1);
+        assertEquals("authorize",last.at("/pendingEntries/0/nodeId").asText());
+        assertTrue(result.trace().valueStream().noneMatch(e->e.path("nodeId").asText().equals("authorize")));
+    }
+
     // Exercise the engine guards directly, including invocations beyond the public graph-size limit.
     private Graph line(int count,long duration,String labelPrefix) {
         var nodes=new ArrayList<Graph.Node>();

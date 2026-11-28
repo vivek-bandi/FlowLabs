@@ -50,3 +50,7 @@ Compose serves the built editor from the same Spring application. The frontend u
 
 ### Draft and run recovery
 A create request may carry a structurally valid definition instead of an example ID. This saves a conflicting local edit as an independent revision 1 workflow in one insert. After a stale save the user can keep editing, create this copy, or explicitly discard and reload. The editor retains one unconfirmed run request per workflow in tab session storage until it resolves or the user dismisses recovery. Run inputs are local synthetic data.
+
+## Parallel execution
+
+Format 2 uses a synchronous per-run priority queue in the Java simulation module. The validation module checks structured regions before scheduling. Both versions share action and condition evaluation. The second Flyway migration adds trace format metadata and a database constraint linking graph, engine and trace versions. Existing run rows receive format 1 and retain the original response shape. A run ID reused through another API version conflicts. Lists and workflow mutations are scoped to their API version. See [parallel semantics](parallel-execution.md) and the [v2 OpenAPI contract](openapi-v2.json).
