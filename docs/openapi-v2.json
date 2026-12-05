@@ -371,6 +371,38 @@
           }
         }
       }
+    },
+    "/runs/{id}/analysis": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getRunAnalysis",
+        "summary": "Explain the longest causal paths to the recorded outcome.",
+        "responses": {
+          "200": {
+            "description": "Versioned execution intervals, critical instances and join arrival slack.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceAnalysis"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1609,6 +1641,109 @@
           "durationMs",
           "instanceId",
           "branch"
+        ]
+      },
+      "JoinTiming": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "atMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "slackMs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "branch",
+          "atMs",
+          "slackMs"
+        ]
+      },
+      "ExecutionInterval": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "endMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "endSequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "outcome": {
+            "enum": [
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "arrivals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JoinTiming"
+            }
+          }
+        },
+        "required": [
+          "instanceId",
+          "nodeId",
+          "branch",
+          "startMs",
+          "endMs",
+          "endSequence",
+          "outcome",
+          "critical",
+          "arrivals"
+        ]
+      },
+      "TraceAnalysis": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "analysisVersion": {
+            "const": 1
+          },
+          "criticalDurationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExecutionInterval"
+            }
+          }
+        },
+        "required": [
+          "analysisVersion",
+          "criticalDurationMs",
+          "intervals"
         ]
       }
     },
