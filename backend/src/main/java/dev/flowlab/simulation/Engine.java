@@ -19,7 +19,7 @@ public final class Engine {
     public static Result execute(Graph graph, ObjectNode input, String failActionId) {
         return switch (graph.schemaVersion()) {
             case 1 -> new Engine().walk(graph,input,failActionId);
-            case 2 -> new ParallelEngine(graph,input,failActionId).run();
+            case 2, 3 -> new ParallelEngine(graph,input,failActionId).run();
             default -> throw new IllegalArgumentException("Unsupported graph format");
         };
     }

@@ -14,7 +14,7 @@ public class Validation {
     public record Checked(Graph graph, List<Issue> structure, Report report) {}
 
     public Checked check(JsonNode document) {
-        return check(document,document.path("schemaVersion").asInt()==2 ? 2 : 1);
+        return check(document,switch(document.path("schemaVersion").asInt()) { case 2 -> 2; case 3 -> 3; default -> 1; });
     }
     public Checked check(JsonNode document,int version) {
         Contract.limit(document,256 * 1024);
@@ -67,7 +67,15 @@ public class Validation {
             }
             checkConfig(n,nodes,path + "/config",issues);
         }
-        if (version==2 && issues.isEmpty()) issues.addAll(Regions.check(graph,nodes,starts.getFirst()));
+        if (version==3) {
+            int visits = 0;
+            for (var node : graph.nodes()) {
+                int attempts = node.config().path("policy").path("maxAttempts").asInt(1);
+                visits += 2*attempts-1 + (node.config().has("compensation") ? 1 : 0);
+            }
+            if (2*visits+2>512) issues.add(new Issue("POLICY_BUDGET","Reduce attempts to stay within 512 events.","/nodes",null,null));
+        }
+        if (version>=2 && issues.isEmpty()) issues.addAll(Regions.check(graph,nodes,starts.getFirst()));
         return checked(graph,List.of(),issues);
     }
 

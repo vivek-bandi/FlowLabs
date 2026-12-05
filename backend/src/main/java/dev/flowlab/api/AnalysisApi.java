@@ -10,8 +10,8 @@ public class AnalysisApi {
     private final Runs runs;
     public AnalysisApi(Runs runs) { this.runs = runs; }
 
-    @GetMapping("/api/v2/runs/{id}/analysis")
-    public TraceAnalysis analysis(@PathVariable UUID id) {
-        return TraceAnalysis.from(runs.get(2,id).get("trace"));
+    @GetMapping("/api/v{version:[23]}/runs/{id}/analysis")
+    public TraceAnalysis analysis(@PathVariable int version,@PathVariable UUID id) {
+        return TraceAnalysis.from(runs.get(version,id).get("trace"));
     }
 }

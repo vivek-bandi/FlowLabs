@@ -22,6 +22,8 @@ class DatabaseTest {
             .withTmpFs(Map.of("/var/lib/postgresql/data", "rw"));
     static final String appPassword = UUID.randomUUID().toString();
     static final UUID legacyWorkflow=UUID.randomUUID(), legacyRun=UUID.randomUUID();
+    static final UUID parallelHistory=UUID.randomUUID();
+    static JsonNode parallelTrace;
     private static JsonNode paymentFixture(String name) throws Exception {
         return Contract.JSON.readTree(java.nio.file.Path.of("../docs/fixtures/payment",name+".json").toFile());
     }
@@ -50,6 +52,23 @@ class DatabaseTest {
             run.setString(2,paymentFixture("approval.trace").get("trace").toString());
             run.setObject(3,legacyWorkflow);
             run.executeUpdate();
+        }
+        org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword())
+                .target("2").load().migrate();
+        var definition=ParallelTest.example();
+        var graph=Contract.JSON.convertValue(definition,dev.flowlab.workflow.Graph.class);
+        parallelTrace=dev.flowlab.simulation.Engine.execute(graph,Contract.object("{}"),null).trace();
+        try (var connection=DriverManager.getConnection(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());
+             var sql=connection.prepareStatement("""
+                insert into simulation_runs(id,workflow_id,workflow_revision,workflow_name,definition_snapshot,
+                engine_version,trace_format_version,input,status,virtual_duration_ms,trace)
+                values(?,?,1,'Prior parallel run',?::jsonb,'2',2,'{}','succeeded',150,?::jsonb)
+                """)) {
+            sql.setObject(1,parallelHistory);
+            sql.setObject(2,UUID.randomUUID());
+            sql.setString(3,definition.toString());
+            sql.setString(4,parallelTrace.toString());
+            sql.executeUpdate();
         }
         props.add("spring.datasource.url",postgres::getJdbcUrl);
         props.add("spring.datasource.password",() -> appPassword);
@@ -161,6 +180,39 @@ class DatabaseTest {
         assertEquals(run,api(2,"POST",path+"/runs",request).data);
         assertEquals(404,api("GET","/runs/"+run.path("id").asText(),null).status);
         assertEquals(replies.getLast().data,run);
+    }
+
+    @Test void formatThreeMigrationRetainsExistingParallelEvidence() throws Exception {
+        String path="/runs/"+parallelHistory;
+        var run=api(2,"GET",path,null);
+        assertEquals(200,run.status);
+        assertEquals(Contract.JSON.readTree(parallelTrace.toString()),run.data.get("trace"),"Recorded v2 events changed during migration");
+        assertEquals(150,api(2,"GET",path+"/analysis",null).data.path("criticalDurationMs").asInt());
+        assertEquals(404,api(3,"GET",path,null).status);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"retry-payment","payment-reservation"})
+    void reliableRunConformsToContractAndSurvivesDeletion(String example) throws Exception {
+        var create=Contract.JSON.createObjectNode().put("name",example).put("exampleId",example);
+        var wf=api(3,"POST","/workflows",create);
+        assertEquals(201,wf.status);
+        String path="/workflows/"+wf.data.get("id").asText();
+        var req=request();
+        var replies=race(()->api(3,"POST",path+"/runs",req),()->api(3,"POST",path+"/runs",req));
+        assertEquals(List.of(200,201),replies.stream().map(Reply::status).sorted().toList());
+        var run=replies.getFirst().data;
+        try(var in=getClass().getResourceAsStream("/contracts/openapi-v3.json")){
+            var schema=Contract.JSON.createObjectNode().put("$ref","#/components/schemas/Run");
+            schema.set("components",Contract.JSON.readTree(in).get("components"));
+            var validator=com.networknt.schema.JsonSchemaFactory.getInstance(com.networknt.schema.SpecVersion.VersionFlag.V202012)
+                    .getSchema(schema);
+            assertEquals(Set.of(),validator.validate(run));
+        }
+        assertEquals(204,api(3,"DELETE",path+"?expectedRevision=1",null).status);
+        assertEquals(run,api(3,"POST",path+"/runs",req).data);
+        assertEquals(409,api(2,"POST",path+"/runs",req).status);
+        assertEquals(run.get("virtualDurationMs"),api(3,"GET","/runs/"+run.get("id").asText()+"/analysis",null).data.get("criticalDurationMs"));
     }
 
     private List<Reply> race(Callable<Reply> left,Callable<Reply> right) throws Exception {

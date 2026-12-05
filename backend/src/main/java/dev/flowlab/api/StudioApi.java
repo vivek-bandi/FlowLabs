@@ -10,7 +10,7 @@ import java.io.IOException;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v{version:[12]}")
+@RequestMapping("/api/v{version:[123]}")
 public class StudioApi {
     private final Workflows workflows;
     private final Runs runs;

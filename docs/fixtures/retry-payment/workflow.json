@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 3,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Start",
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "config": {}
+    },
+    {
+      "id": "authorize",
+      "type": "action",
+      "label": "Authorize payment",
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "config": {
+        "durationMs": 30,
+        "outcome": "succeeded",
+        "output": {
+          "authorized": true
+        },
+        "policy": {
+          "maxAttempts": 2,
+          "transientFailures": 1,
+          "backoffMs": 20
+        }
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Payment authorized",
+      "position": {
+        "x": 440,
+        "y": 100
+      },
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "authorize-payment",
+      "source": "start",
+      "sourcePort": "next",
+      "target": "authorize"
+    },
+    {
+      "id": "authorized",
+      "source": "authorize",
+      "sourcePort": "next",
+      "target": "end"
+    }
+  ]
+}

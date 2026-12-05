@@ -3,7 +3,7 @@ package dev.flowlab.runs;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.*;
 
-/** Analysis version 1 over immutable format 2 events, in causal order. */
+/** Analysis version 1 over immutable causal events, in causal order. */
 public record TraceAnalysis(int analysisVersion, long criticalDurationMs, List<Interval> intervals) {
     public record Arrival(String branch, long atMs, long slackMs) {}
     public record Interval(String instanceId, String nodeId, List<String> branch, long startMs,
@@ -27,7 +27,7 @@ public record TraceAnalysis(int analysisVersion, long criticalDurationMs, List<I
                     longestParents.put(id,parents.stream().filter(p -> lengths.get(p) == prefix).toList());
                     lengths.put(id,prefix + event.get("durationMs").asLong());
                     finishes.put(id,event);
-                    // The last completion on success, or the failure before cancellations.
+                    // A recovery interval can follow the original failure. Cancelled siblings are never terminal causes.
                     if (!type.equals("node_cancelled")) terminal = id;
                 }
                 default -> { }

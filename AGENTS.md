@@ -7,7 +7,7 @@ FlowLab is a local workflow simulation and debugging studio. Deliver one inspect
 - Use Java 21, Maven and a Spring Boot modular monolith. Keep graph validation and deterministic execution in plain Java. The engine receives a snapshot and inputs and returns a trace. It has no clock, database or network dependency.
 - Build the editor with React, strict TypeScript, Vite and React Flow. Persist domain graph documents. Keep selection, camera position and playback state in the browser.
 - Use PostgreSQL, Flyway and Docker Compose. Introduce the two tables in one initial migration. Keep run snapshots immutable. Apply changes to an installed schema through subsequent migrations.
-- Read [architecture](docs/architecture.md), [execution semantics](docs/execution-semantics.md), and the [OpenAPI contract](docs/openapi.json) before changing cross-layer behavior. Graph format 2 also uses [parallel semantics](docs/parallel-execution.md) and the [v2 contract](docs/openapi-v2.json). Keep contracts, fixtures and tests together in the same commit.
+- Read [architecture](docs/architecture.md), [execution semantics](docs/execution-semantics.md), and the [OpenAPI contract](docs/openapi.json) before changing cross-layer behavior. Graph format 2 also uses [parallel semantics](docs/parallel-execution.md) and the [v2 contract](docs/openapi-v2.json). Format 3 also uses [reliability semantics](docs/reliability.md) and the [v3 contract](docs/openapi-v3.json). Keep contracts, fixtures and tests together in the same commit.
 
 ## Development and verification
 

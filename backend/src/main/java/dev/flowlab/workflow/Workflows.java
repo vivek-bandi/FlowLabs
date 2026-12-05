@@ -26,6 +26,11 @@ public class Workflows {
         try (var stream = getClass().getResourceAsStream("/contracts/fixtures/fulfillment/workflow.json")) {
             examples.put("order-fulfillment",Contract.JSON.readTree(stream));
         }
+        for (var key : List.of("retry-payment","payment-reservation")) {
+            try (var stream = getClass().getResourceAsStream("/contracts/fixtures/"+key+"/workflow.json")) {
+                examples.put(key,Contract.JSON.readTree(stream));
+            }
+        }
         for (var key : List.of("order-processing","notification-delivery","user-registration","document-approval")) {
             try (var stream = getClass().getResourceAsStream("/examples/" + key + ".json")) {
                 examples.put(key, Contract.JSON.readTree(stream));

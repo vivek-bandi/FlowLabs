@@ -54,3 +54,5 @@ A create request may carry a structurally valid definition instead of an example
 ## Parallel execution
 
 Format 2 uses a synchronous per-run priority queue in the Java simulation module. The validation module checks structured regions before scheduling. Both versions share action and condition evaluation. The second Flyway migration adds trace format metadata and a database constraint linking graph, engine and trace versions. Existing run rows receive format 1 and retain the original response shape. A run ID reused through another API version conflicts. Lists and workflow mutations are scoped to their API version. See [parallel semantics](parallel-execution.md) and the [v2 OpenAPI contract](openapi-v2.json).
+
+Format 3 extends the existing per-run scheduler with action attempts, backoff and serial synthetic compensation. The third Flyway migration admits matching format 3 snapshots while retaining the version constraints on older history. Analysis still consumes immutable causal events. See [reliability semantics](reliability.md) and the [v3 API](openapi-v3.json).

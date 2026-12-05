@@ -22,6 +22,7 @@ public class Contract {
     public Contract() throws IOException {
         loadSchemas(1,"openapi.json");
         loadSchemas(2,"openapi-v2.json");
+        loadSchemas(3,"openapi-v3.json");
     }
 
     private void loadSchemas(int version,String filename) throws IOException {
