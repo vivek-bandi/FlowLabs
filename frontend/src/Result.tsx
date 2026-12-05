@@ -6,12 +6,14 @@ import {
   Pause,
   Play,
 } from "lucide-react";
+import { RunTimeline } from "./RunTimeline";
 import { Canvas } from "./Canvas";
 import { api, ApiError, studioLink } from "./api";
 import { Crumb, KindIcon, StatusLabel } from "./shared";
 import { time, type Run, type Workflow } from "./model";
 export function Result({ run }: { run: Run }) {
   const { workflow, trace } = run;
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [current, setCurrent] = useState(trace.length - 1),
     [playing, play] = useState(false);
   const [selected, select] = useState<string | null>(
@@ -87,11 +89,33 @@ export function Result({ run }: { run: Run }) {
             graph={workflow.definition}
             events={visible}
             selected={selected}
-            select={select}
+            select={(id) => {
+              select(id);
+              if (analysisOpen && id) {
+                const finished = trace.find(
+                  (e) => e.nodeId === id && e.durationMs !== undefined,
+                );
+                if (finished) {
+                  play(false);
+                  step(finished.seq);
+                }
+              }
+            }}
           />
           <section className="timeline">
             <div className="panel-title">
-              <h2>Execution trace</h2>
+              <h2>{analysisOpen ? "Execution timeline" : "Execution trace"}</h2>
+              {run.traceFormatVersion === 2 && (
+                <button
+                  aria-pressed={analysisOpen}
+                  onClick={() => {
+                    play(false);
+                    setAnalysisOpen(!analysisOpen);
+                  }}
+                >
+                  {analysisOpen ? "Show events" : "Analyze critical path"}
+                </button>
+              )}
               <div className="spacer" />
               <span className="mono">
                 Event {current + 1} / {trace.length} · {event.atMs} ms
@@ -129,30 +153,41 @@ export function Result({ run }: { run: Run }) {
                 <ChevronRight />
               </button>
             </div>
-            <div className="events">
-              {trace.map((e) => (
-                <button
-                  key={e.seq}
-                  className={"event " + (e.seq === current ? "current" : "")}
-                  onClick={() => {
-                    play(false);
-                    step(e.seq);
-                  }}
-                >
-                  <span className="mono">
-                    {String(e.seq + 1).padStart(2, "0")}
-                  </span>
-                  <span className="event-type">
-                    {e.type.replaceAll("_", " ")}
-                  </span>
-                  <strong>
-                    {workflow.definition.nodes.find((n) => n.id === e.nodeId)
-                      ?.label ?? "Simulation"}
-                  </strong>
-                  <span className="mono">{e.atMs} ms</span>
-                </button>
-              ))}
-            </div>
+            {analysisOpen ? (
+              <RunTimeline
+                run={run}
+                selected={entered?.instanceId}
+                choose={(seq) => {
+                  play(false);
+                  step(seq);
+                }}
+              />
+            ) : (
+              <div className="events">
+                {trace.map((e) => (
+                  <button
+                    key={e.seq}
+                    className={"event " + (e.seq === current ? "current" : "")}
+                    onClick={() => {
+                      play(false);
+                      step(e.seq);
+                    }}
+                  >
+                    <span className="mono">
+                      {String(e.seq + 1).padStart(2, "0")}
+                    </span>
+                    <span className="event-type">
+                      {e.type.replaceAll("_", " ")}
+                    </span>
+                    <strong>
+                      {workflow.definition.nodes.find((n) => n.id === e.nodeId)
+                        ?.label ?? "Simulation"}
+                    </strong>
+                    <span className="mono">{e.atMs} ms</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         </div>
         <aside className="inspector result-inspector">

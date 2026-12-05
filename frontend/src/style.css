@@ -913,3 +913,25 @@ pre {
 .format-links { display:flex; gap:1.2rem; margin:0 0 1.25rem; }
 .format-links a { color:var(--muted); padding:.3rem 0; }
 .format-links a[aria-current] { color:var(--ink); border-bottom:2px solid var(--accent); }
+
+.result-left:has(.analysis-body) { grid-template-rows: minmax(180px, 1fr) minmax(200px, 48%); }
+.analysis-body { min-height: 0; overflow: auto; padding: 0 16px 12px; }
+.analysis-body h3 { margin: 12px 0; }
+.join-detail { padding: 10px; background: var(--tint); }
+.join-detail ul { margin: 4px 0; }
+.intervals { width: 100%; font-size: 12px; }
+.intervals caption { text-align: left; margin: 8px 0; }
+.intervals th, .intervals td { padding: 4px 8px; }
+.intervals th[scope=rowgroup] { color: var(--muted); background: var(--surface); }
+.intervals th[scope=row] button { text-align: left; padding: 3px 5px; }
+.intervals .selected-interval { background: var(--tint); }
+.time-axis { display: flex; justify-content: space-between; min-width: 110px; }
+.lane-chart { margin: 14px 0; }
+.lane-chart figcaption { font-weight: 600; }
+.lane-row { display: grid; grid-template-columns: minmax(65px, 18%) 1fr; gap: 8px; align-items: center; padding: 3px 0; font-size: 12px; }
+.lane-row > span { overflow-wrap: anywhere; }
+.lane-track { position: relative; height: 24px; background: var(--wash); border-inline: 1px solid var(--line); }
+.lane-track button { position: absolute; display: block; height: 100%; min-width: 2px; padding: 0; border: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+.lane-track .critical-bar { background: var(--accent); color: var(--surface); }
+.lane-track .elapsed-bar { background: var(--line); }
+.lane-track button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }

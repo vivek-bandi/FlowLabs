@@ -62,3 +62,5 @@ With installed Google Chrome, use `CHROME_CHANNEL=chrome` in the browser test en
 Graphs support up to 100 nodes and 200 edges. Graph format 2 supports up to eight branches per fork. Inputs and outputs are flat scalar objects. History is retained locally and listed without pagination. Public hosting, authentication, collaboration, retries, outbound integrations and workflow-version comparison remain outside this release.
 
 For IntelliJ, select the same installed Java 21 SDK for the project, language level and Maven runner. IDE metadata stays local. After a save conflict, **Save local draft as new workflow** creates an independent copy of the edits. After an interrupted run, use **Recover run** in the same browser tab.
+
+In a parallel run, choose **Analyze critical path** to see the executed instances on a shared virtual-time axis. Select a row or time bar to inspect its recorded event on the canvas. Select a Join to inspect its branch arrivals and slack. A failed run shows the path to failure and the elapsed work of cancelled siblings. [Critical-path semantics](docs/critical-path.md)
