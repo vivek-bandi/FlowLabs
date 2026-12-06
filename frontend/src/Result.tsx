@@ -10,17 +10,22 @@ import { RunTimeline } from "./RunTimeline";
 import { Canvas } from "./Canvas";
 import { api, ApiError, studioLink } from "./api";
 import { Crumb, KindIcon, StatusLabel } from "./shared";
-import { time, type Run, type Workflow } from "./model";
+import { phaseLabel, time, type Run, type Workflow } from "./model";
 export function Result({ run }: { run: Run }) {
   const { workflow, trace } = run;
+  const finish = trace[trace.length - 1];
+  const failure = trace.find(
+    (e) =>
+      e.type === "node_failed" &&
+      (finish?.failureInstanceId
+        ? e.instanceId === finish.failureInstanceId
+        : !e.willRetry),
+  );
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [current, setCurrent] = useState(trace.length - 1),
     [playing, play] = useState(false);
   const [selected, select] = useState<string | null>(
-    () =>
-      trace.find((e) => e.type === "node_failed")?.nodeId ??
-      trace.find((e) => e.decision)?.nodeId ??
-      null,
+    () => failure?.nodeId ?? trace.find((e) => e.decision)?.nodeId ?? null,
   );
   const [source, setSource] = useState<"available" | "deleted" | "unknown">(
     "unknown",
@@ -48,21 +53,25 @@ export function Result({ run }: { run: Run }) {
   }
   const visible = trace.slice(0, current + 1),
     node = workflow.definition.nodes.find((n) => n.id === selected);
-  const result = visible.find(
+  const latest = visible.slice().reverse();
+  const entered = latest.find(
+    (e) => e.nodeId === selected && e.type === "node_entered",
+  );
+  const result = latest.find(
     (e) =>
       e.nodeId === selected &&
+      e.instanceId === entered?.instanceId &&
       (e.type === "node_completed" ||
         e.type === "node_failed" ||
         e.type === "node_cancelled"),
   );
-  const entered = visible.find(
-    (e) => e.type === "node_entered" && e.nodeId === selected,
-  );
   const decision = result?.decision ?? result?.condition;
-  const outcome = trace
-    .slice()
-    .reverse()
-    .find((e) => e.type === "node_failed" || e.type === "node_completed");
+  const outcome =
+    failure ??
+    trace
+      .slice()
+      .reverse()
+      .find((e) => e.type === "node_failed" || e.type === "node_completed");
   const end = workflow.definition.nodes.find((n) => n.id === outcome?.nodeId);
   const event = trace[current]!;
   return (
@@ -92,9 +101,10 @@ export function Result({ run }: { run: Run }) {
             select={(id) => {
               select(id);
               if (analysisOpen && id) {
-                const finished = trace.find(
-                  (e) => e.nodeId === id && e.durationMs !== undefined,
-                );
+                const finished = trace
+                  .slice()
+                  .reverse()
+                  .find((e) => e.nodeId === id && e.durationMs !== undefined);
                 if (finished) {
                   play(false);
                   step(finished.seq);
@@ -105,7 +115,7 @@ export function Result({ run }: { run: Run }) {
           <section className="timeline">
             <div className="panel-title">
               <h2>{analysisOpen ? "Execution timeline" : "Execution trace"}</h2>
-              {run.traceFormatVersion === 2 && (
+              {(run.traceFormatVersion ?? 1) >= 2 && (
                 <button
                   aria-pressed={analysisOpen}
                   onClick={() => {
@@ -177,7 +187,7 @@ export function Result({ run }: { run: Run }) {
                       {String(e.seq + 1).padStart(2, "0")}
                     </span>
                     <span className="event-type">
-                      {e.type.replaceAll("_", " ")}
+                      {phaseLabel(e)} {e.type.replaceAll("_", " ")}
                     </span>
                     <strong>
                       {workflow.definition.nodes.find((n) => n.id === e.nodeId)
@@ -202,6 +212,35 @@ export function Result({ run }: { run: Run }) {
               <br />
               {time(run.createdAt)}
             </p>
+            {finish?.failureInstanceId && (
+              <section className="subsection">
+                <h3>Recovery summary</h3>
+                <p>
+                  Original failure · {end?.label} · {failure?.error?.code}
+                </p>
+                <p>Compensation outcome · {finish.compensationOutcome}</p>
+                {trace
+                  .filter(
+                    (e) =>
+                      e.phase === "compensation" && e.durationMs !== undefined,
+                  )
+                  .map((e) => (
+                    <button
+                      key={e.seq}
+                      onClick={() => {
+                        play(false);
+                        step(e.seq);
+                      }}
+                    >
+                      {
+                        workflow.definition.nodes.find((n) => n.id === e.nodeId)
+                          ?.label
+                      }{" "}
+                      · {e.type === "node_failed" ? "failed" : "succeeded"}
+                    </button>
+                  ))}
+              </section>
+            )}
             {node && (
               <section className="subsection">
                 <div className="inspector-heading">
@@ -210,6 +249,12 @@ export function Result({ run }: { run: Run }) {
                 </div>
                 {entered?.instanceId && (
                   <dl>
+                    {phaseLabel(entered) && (
+                      <>
+                        <dt>Phase</dt>
+                        <dd>{phaseLabel(entered)}</dd>
+                      </>
+                    )}
                     <dt>Execution instance</dt>
                     <dd>{entered.instanceId}</dd>
                     <dt>Branch</dt>
@@ -225,7 +270,9 @@ export function Result({ run }: { run: Run }) {
                 {result ? (
                   <>
                     {result.type === "node_cancelled" && (
-                      <p>Cancelled after a sibling failed.</p>
+                      <p>
+                        {result.reason ?? "Cancelled after a sibling failed."}
+                      </p>
                     )}
                     <div className="metrics">
                       <span>
@@ -235,6 +282,19 @@ export function Result({ run }: { run: Run }) {
                         Finished at<strong>{result.atMs} ms</strong>
                       </span>
                     </div>
+                    {result.phase === "attempt" && result.error && (
+                      <p>
+                        {result.willRetry
+                          ? "Retry scheduled after backoff."
+                          : result.error.code === "FORCED_ACTION_FAILURE"
+                            ? "Forced failure ended forward execution."
+                            : "Attempt budget exhausted (" +
+                              result.attempt +
+                              " of " +
+                              (node.config.policy?.maxAttempts ?? 1) +
+                              ")."}
+                      </p>
+                    )}
                     {decision && (
                       <>
                         <h3>Decision evidence</h3>

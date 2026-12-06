@@ -1,5 +1,5 @@
 import { Remote } from "./shared";
-import type { GraphNode, Run } from "./model";
+import { phaseLabel, type Event, type GraphNode, type Run } from "./model";
 
 interface Interval {
   instanceId: string;
@@ -32,6 +32,7 @@ export function RunTimeline({
       {(analysis) => (
         <Timeline
           analysis={analysis}
+          trace={run.trace}
           nodes={run.workflow.definition.nodes}
           selected={selected}
           choose={choose}
@@ -43,16 +44,28 @@ export function RunTimeline({
 
 function Timeline({
   analysis,
+  trace,
   nodes,
   selected,
   choose,
 }: {
   analysis: Analysis;
+  trace: Event[];
   nodes: GraphNode[];
   selected?: string;
   choose: (seq: number) => void;
 }) {
   const labels = new Map(nodes.map((n) => [n.id, n.label]));
+  function intervalLabel(i: Interval) {
+    const event = trace[i.endSequence];
+    return [
+      labels.get(i.nodeId) ?? i.nodeId,
+      phaseLabel(event),
+      event?.error?.code === "ATTEMPT_TIMEOUT" ? "Timed out" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const lanes = new Map<string, Interval[]>();
   for (const interval of analysis.intervals) {
     const lane = interval.branch.join(" / ") || "Main";
@@ -97,7 +110,7 @@ function Timeline({
                 <span>{lane}</span>
                 <div className="lane-track">
                   {timed.map((i) => {
-                    const label = labels.get(i.nodeId) ?? i.nodeId;
+                    const label = intervalLabel(i);
                     const text =
                       label +
                       " · " +
@@ -148,7 +161,7 @@ function Timeline({
               </th>
             </tr>
             {rows.map((i) => {
-              const label = labels.get(i.nodeId) ?? i.nodeId;
+              const label = intervalLabel(i);
               return (
                 <tr
                   key={i.instanceId}

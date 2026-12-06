@@ -9,10 +9,10 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export const format =
-  new URLSearchParams(location.search).get("format") === "2" ? 2 : 1;
+const requested = new URLSearchParams(location.search).get("format");
+export const format = requested === "3" ? 3 : requested === "2" ? 2 : 1;
 export const studioLink = (path: string, version = format) =>
-  path + (version === 2 ? "?format=2" : "");
+  path + (version === 1 ? "" : "?format=" + version);
 export async function api<T>(
   path: string,
   method = "GET",

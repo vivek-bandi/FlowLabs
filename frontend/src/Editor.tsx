@@ -82,7 +82,7 @@ export function Editor({ initial }: { initial: Workflow }) {
   function add(kind: Kind, position?: GraphNode["position"]) {
     if (
       fieldError ||
-      !(graph.schemaVersion === 2 ? parallelKinds : kinds).includes(kind)
+      !(graph.schemaVersion >= 2 ? parallelKinds : kinds).includes(kind)
     )
       return;
     const n = newNode(
@@ -184,7 +184,12 @@ export function Editor({ initial }: { initial: Workflow }) {
       if (fieldError) throw Error(fieldError);
       const fields = parseFields(input);
       if (action === "copy" || action === "upgrade") {
-        const version = action === "upgrade" ? 2 : graph.schemaVersion;
+        const version =
+          action === "upgrade"
+            ? graph.schemaVersion === 1
+              ? 2
+              : 3
+            : graph.schemaVersion;
         const copy = await api<Workflow>(
           "/workflows",
           "POST",
@@ -265,12 +270,14 @@ export function Editor({ initial }: { initial: Workflow }) {
           />
         </div>
         <div className="spacer" />
-        {graph.schemaVersion === 1 && (
+        {graph.schemaVersion < 3 && (
           <button
             disabled={busy || !!fieldError}
             onClick={() => perform("upgrade")}
           >
-            Create parallel copy
+            {graph.schemaVersion === 1
+              ? "Create parallel copy"
+              : "Create reliability copy"}
           </button>
         )}
         <span className="save-state">
@@ -351,7 +358,7 @@ export function Editor({ initial }: { initial: Workflow }) {
             </button>
           </div>
           <div className="palette-body">
-            {(graph.schemaVersion === 2 ? parallelKinds : kinds).map((k) => (
+            {(graph.schemaVersion >= 2 ? parallelKinds : kinds).map((k) => (
               <button
                 key={k}
                 className="palette-button"

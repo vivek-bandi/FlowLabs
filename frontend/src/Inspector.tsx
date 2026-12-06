@@ -88,6 +88,129 @@ function IntegerInput({
     />
   );
 }
+function ActionPolicy({
+  config,
+  set,
+  fieldError,
+}: {
+  config: Config;
+  set: (changes: Partial<Config>) => void;
+  fieldError: (key: string, message: string) => void;
+}) {
+  const policy = config.policy ?? {};
+  const patch = (change: Partial<NonNullable<Config["policy"]>>) =>
+    set({ policy: { ...policy, ...change } });
+  const compensation = config.compensation;
+  return (
+    <section className="subsection">
+      <h3>Action policy</h3>
+      <label>
+        Maximum attempts
+        <select
+          value={policy.maxAttempts ?? 1}
+          onChange={(e) => patch({ maxAttempts: Number(e.target.value) })}
+        >
+          {[1, 2, 3, 4, 5].map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Initial simulated failures
+        <select
+          value={policy.transientFailures ?? 0}
+          onChange={(e) => patch({ transientFailures: Number(e.target.value) })}
+        >
+          {[0, 1, 2, 3, 4, 5].map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Attempt timeout (ms, optional)
+        <IntegerInput
+          duration
+          value={policy.timeoutMs}
+          change={(timeoutMs) => patch({ timeoutMs })}
+          error={(s) => fieldError("timeout", s)}
+        />
+      </label>
+      <label>
+        Backoff
+        <select
+          value={policy.backoffMode ?? "fixed"}
+          onChange={(e) => {
+            if (e.target.value === "fixed") fieldError("cap", "");
+            patch({
+              backoffMode: e.target.value === "fixed" ? "fixed" : "exponential",
+            });
+          }}
+        >
+          <option value="fixed">Fixed</option>
+          <option value="exponential">Capped exponential</option>
+        </select>
+      </label>
+      <label>
+        Initial backoff (ms)
+        <IntegerInput
+          duration
+          value={policy.backoffMs ?? 0}
+          change={(backoffMs) => patch({ backoffMs })}
+          error={(s) => fieldError("backoff", s)}
+        />
+      </label>
+      {policy.backoffMode === "exponential" && (
+        <label>
+          Backoff cap (ms)
+          <IntegerInput
+            duration
+            value={policy.backoffCapMs ?? 86400000}
+            change={(backoffCapMs) => patch({ backoffCapMs })}
+            error={(s) => fieldError("cap", s)}
+          />
+        </label>
+      )}
+      <label>
+        Compensation
+        <select
+          value={compensation?.outcome ?? "none"}
+          onChange={(e) => {
+            if (e.target.value === "none")
+              fieldError("compensationDuration", "");
+            set({
+              compensation:
+                e.target.value === "none"
+                  ? undefined
+                  : {
+                      durationMs: compensation?.durationMs ?? 0,
+                      outcome:
+                        e.target.value === "failed" ? "failed" : "succeeded",
+                    },
+            });
+          }}
+        >
+          <option value="none">None</option>
+          <option value="succeeded">Succeeds</option>
+          <option value="failed">Fails</option>
+        </select>
+      </label>
+      {compensation && (
+        <label>
+          Compensation duration (ms)
+          <IntegerInput
+            duration
+            value={compensation.durationMs}
+            change={(value) =>
+              set({ compensation: { ...compensation, durationMs: value ?? 0 } })
+            }
+            error={(s) => fieldError("compensationDuration", s)}
+          />
+        </label>
+      )}
+    </section>
+  );
+}
+
 interface Props {
   node: GraphNode;
   graph: Graph;
@@ -138,6 +261,9 @@ export function Inspector({
             error={(reason) => fieldError("duration", reason)}
           />
         </label>
+      )}
+      {graph.schemaVersion === 3 && node.type === "action" && (
+        <ActionPolicy config={c} set={set} fieldError={fieldError} />
       )}
       {node.type === "fork" && (
         <>

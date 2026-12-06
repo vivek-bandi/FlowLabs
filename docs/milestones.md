@@ -17,3 +17,4 @@ The owner approved delivery of milestones 2–5 as a sequence of locally verifie
 | 6. Correctness and recovery | Exact JSON fields survive replay. Invalid input sends no save or run. Stale drafts can be copied, interrupted runs recovered and historical data restored. |
 | 7. Deterministic parallel execution | Named fork branches and paired joins can be authored, saved and inspected. Fulfillment releases at 140 ms and succeeds at 150 ms. Test equal-time ordering, cancelled work, version isolation and retained v1 snapshots. |
 | 8. Critical-path analysis | Derive intervals, tied critical branches and join slack from causal evidence. Qualify a timeline and accessible table against revisions and deleted sources. |
+| 9. Failure recovery | Inspect separate attempts, virtual backoff and deadlines. Verify reverse-order synthetic compensation, preservation of the forward failure and immutable format 1–3 history. |

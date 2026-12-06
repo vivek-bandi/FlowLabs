@@ -203,7 +203,7 @@ function Surface({
       onDrop={(e) => {
         e.preventDefault();
         const k = e.dataTransfer.getData("application/flowlab") as Kind;
-        if ((graph.schemaVersion === 2 ? parallelKinds : kinds).includes(k))
+        if ((graph.schemaVersion >= 2 ? parallelKinds : kinds).includes(k))
           add?.(k, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}
     >

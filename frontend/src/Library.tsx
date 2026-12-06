@@ -20,16 +20,26 @@ import {
 } from "./model";
 
 const templates: Record<string, string> =
-  format === 2
-    ? { "order-fulfillment": "Order fulfillment" }
-    : {
-        "payment-processing": "Payment processing",
-        "order-processing": "Order processing",
-        "notification-delivery": "Notification delivery",
-        "user-registration": "User registration",
-        "document-approval": "Document approval",
-      };
-const featured = format === 2 ? "order-fulfillment" : "payment-processing";
+  format === 3
+    ? {
+        "retry-payment": "Retry payment",
+        "payment-reservation": "Payment and reservation",
+      }
+    : format === 2
+      ? { "order-fulfillment": "Order fulfillment" }
+      : {
+          "payment-processing": "Payment processing",
+          "order-processing": "Order processing",
+          "notification-delivery": "Notification delivery",
+          "user-registration": "User registration",
+          "document-approval": "Document approval",
+        };
+const featured =
+  format === 3
+    ? "retry-payment"
+    : format === 2
+      ? "order-fulfillment"
+      : "payment-processing";
 function FormatLinks({ path }: { path: string }) {
   return (
     <nav className="format-links" aria-label="Workflow format">
@@ -44,6 +54,12 @@ function FormatLinks({ path }: { path: string }) {
         aria-current={format === 2 ? "page" : undefined}
       >
         Parallel
+      </a>
+      <a
+        href={studioLink(path, 3)}
+        aria-current={format === 3 ? "page" : undefined}
+      >
+        Reliability
       </a>
     </nav>
   );
@@ -128,12 +144,18 @@ export function Library() {
           </div>
           <h2>{templates[featured]}</h2>
           <p>
-            {format === 2
-              ? "Reserve inventory and authorize payment in parallel, then inspect when fulfillment can begin."
-              : "Inspect an authorization decision or force a payment failure."}
+            {format === 3
+              ? "Inspect a payment retry, its virtual backoff and the successful second attempt."
+              : format === 2
+                ? "Reserve inventory and authorize payment in parallel, then inspect when fulfillment can begin."
+                : "Inspect an authorization decision or force a payment failure."}
           </p>
           <button onClick={() => openCreate(featured)}>
-            {format === 2 ? "Use fulfillment example" : "Use payment example"}{" "}
+            {format === 3
+              ? "Use retry example"
+              : format === 2
+                ? "Use fulfillment example"
+                : "Use payment example"}{" "}
             <ArrowRight />
           </button>
         </div>

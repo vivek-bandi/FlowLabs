@@ -59,8 +59,14 @@ With installed Google Chrome, use `CHROME_CHANNEL=chrome` in the browser test en
 | `tests/` | Dependency-free contract and fixture checks |
 | `.github/workflows/` | Build, database and browser verification |
 
-Graphs support up to 100 nodes and 200 edges. Graph format 2 supports up to eight branches per fork. Inputs and outputs are flat scalar objects. History is retained locally and listed without pagination. Public hosting, authentication, collaboration, retries, outbound integrations and workflow-version comparison remain outside this release.
+Graphs support up to 100 nodes and 200 edges. Graph format 2 supports up to eight branches per fork. Inputs and outputs are flat scalar objects. History is retained locally and listed without pagination. Public hosting, authentication, collaboration, outbound integrations and workflow-version comparison remain outside this release.
 
 For IntelliJ, select the same installed Java 21 SDK for the project, language level and Maven runner. IDE metadata stays local. After a save conflict, **Save local draft as new workflow** creates an independent copy of the edits. After an interrupted run, use **Recover run** in the same browser tab.
 
 In a parallel run, choose **Analyze critical path** to see the executed instances on a shared virtual-time axis. Select a row or time bar to inspect its recorded event on the canvas. Select a Join to inspect its branch arrivals and slack. A failed run shows the path to failure and the elapsed work of cancelled siblings. [Critical-path semantics](docs/critical-path.md)
+
+## Inspect retries and compensation
+
+Choose **Reliability** in the library and **Use retry example**. Run it and open **Analyze critical path**. Select an attempt or backoff interval to inspect its timing and evidence. Under **Open current workflow**, select the payment action to edit its simulated failures, attempt budget, backoff or deadline.
+
+For a recovery example choose **New workflow** in the Reliability library and select **Payment and reservation**. Its finalization fails after both branches succeed. Open the recovery summary to inspect each compensation and the original failure. A format 2 editor offers **Create reliability copy**. [Format 3 execution rules](docs/reliability.md)

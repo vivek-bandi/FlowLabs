@@ -11,6 +11,15 @@ export type Fields = Record<string, Scalar>;
 export type Source = { kind: "input" } | { kind: "action"; nodeId: string };
 export type Status = "succeeded" | "failed";
 export interface Config {
+  policy?: {
+    maxAttempts?: number;
+    transientFailures?: number;
+    timeoutMs?: number;
+    backoffMs?: number;
+    backoffCapMs?: number;
+    backoffMode?: "fixed" | "exponential";
+  };
+  compensation?: { durationMs: number; outcome: Status };
   branches?: string[];
   joinId?: string;
   durationMs?: number;
@@ -36,7 +45,7 @@ export interface Link {
   target: string;
 }
 export interface Graph {
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   nodes: GraphNode[];
   edges: Link[];
 }
@@ -91,6 +100,12 @@ export interface Event {
   durationMs?: number;
   edgeId?: string;
   edgeIds?: string[];
+  phase?: "forward" | "attempt" | "backoff" | "compensation";
+  attempt?: number;
+  willRetry?: boolean;
+  reason?: string;
+  failureInstanceId?: string;
+  compensationOutcome?: "unused" | "failed" | "succeeded";
   instanceId?: string;
   branch?: string[];
   predecessors?: string[];
@@ -105,7 +120,7 @@ export interface Run {
   id: string;
   workflow: Snapshot;
   engineVersion: string;
-  traceFormatVersion?: 2;
+  traceFormatVersion?: 2 | 3;
   input: Fields;
   failActionId?: string;
   status: Status;
@@ -201,3 +216,16 @@ export const time = (date: string) =>
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(date));
+
+export function phaseLabel(event?: Event) {
+  switch (event?.phase) {
+    case "attempt":
+      return "Attempt " + event.attempt;
+    case "backoff":
+      return "Backoff before attempt " + event.attempt;
+    case "compensation":
+      return "Compensation";
+    default:
+      return "";
+  }
+}
