@@ -202,6 +202,14 @@ class DatabaseTest {
         var replies=race(()->api(3,"POST",path+"/runs",req),()->api(3,"POST",path+"/runs",req));
         assertEquals(List.of(200,201),replies.stream().map(Reply::status).sorted().toList());
         var run=replies.getFirst().data;
+        assertFormatThreeRun(run);
+        assertEquals(204,api(3,"DELETE",path+"?expectedRevision=1",null).status);
+        assertEquals(run,api(3,"POST",path+"/runs",req).data);
+        assertEquals(409,api(2,"POST",path+"/runs",req).status);
+        assertEquals(run.get("virtualDurationMs"),api(3,"GET","/runs/"+run.get("id").asText()+"/analysis",null).data.get("criticalDurationMs"));
+    }
+
+    private void assertFormatThreeRun(JsonNode run) throws Exception {
         try(var in=getClass().getResourceAsStream("/contracts/openapi-v3.json")){
             var schema=Contract.JSON.createObjectNode().put("$ref","#/components/schemas/Run");
             schema.set("components",Contract.JSON.readTree(in).get("components"));
@@ -209,10 +217,105 @@ class DatabaseTest {
                     .getSchema(schema);
             assertEquals(Set.of(),validator.validate(run));
         }
-        assertEquals(204,api(3,"DELETE",path+"?expectedRevision=1",null).status);
-        assertEquals(run,api(3,"POST",path+"/runs",req).data);
-        assertEquals(409,api(2,"POST",path+"/runs",req).status);
-        assertEquals(run.get("virtualDurationMs"),api(3,"GET","/runs/"+run.get("id").asText()+"/analysis",null).data.get("criticalDurationMs"));
+    }
+
+    @Test void revisionsBackfillLiveWorkflowsAndDeletedWorkflowSnapshots() throws Exception {
+        try (var connection=DriverManager.getConnection(postgres.getJdbcUrl(),"flowlab_app",appPassword);
+             var sql=connection.prepareStatement("""
+                select r.definition = s.definition_snapshot, r.name = s.workflow_name
+                from simulation_runs s join workflow_revisions r
+                on r.workflow_id=s.workflow_id and r.revision=s.workflow_revision where s.id=?
+                """)) {
+            for (UUID id:List.of(legacyRun,parallelHistory)) {
+                sql.setObject(1,id);
+                try (var rows=sql.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertTrue(rows.getBoolean(1));
+                    assertTrue(rows.getBoolean(2));
+                }
+            }
+            try (var statement=connection.createStatement()) {
+                for (String table:List.of("workflow_revisions","scenario_revisions")) {
+                    assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                            ()->statement.executeUpdate("update "+table+" set name='changed' where false")).getSQLState());
+                    assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                            ()->statement.executeUpdate("delete from "+table+" where false")).getSQLState());
+                }
+            }
+        }
+    }
+
+    @Test void invalidScenarioRulesCannotAppendARevision() throws Exception {
+        var wf=api(3,"POST","/workflows",Contract.object("{\"name\":\"Rules\",\"exampleId\":\"retry-payment\"}")).data;
+        String path="/workflows/"+wf.get("id").asText()+"/scenarios";
+        var draft=Contract.object("""
+                {"name":"Rule bounds","rules":[{"actionId":"authorize","attempt":1,"durationMs":10}]}
+                """);
+        var saved=api(3,"POST",path,draft);
+        assertEquals(201,saved.status);
+        for (var extra:List.of(
+                "{\"actionId\":\"authorize\",\"attempt\":1.0,\"outcome\":\"failed\"}",
+                "{\"actionId\":\"missing\",\"attempt\":2,\"durationMs\":10}",
+                "{\"actionId\":\"authorize\",\"attempt\":2,\"minDurationMs\":20}",
+                "{\"actionId\":\"authorize\",\"attempt\":2,\"minDurationMs\":20,\"maxDurationMs\":10}")) {
+            var edit=draft.deepCopy().put("expectedRevision",1);
+            edit.withArray("rules").add(Contract.object(extra));
+            assertEquals(422,api(3,"PUT",path+"/"+saved.data.get("scenarioId").asText(),edit).status);
+        }
+        assertEquals(saved.data,api(3,"GET",path,null).data.get(0));
+    }
+
+    @Test void immutableExperimentsCanBePairedAndReproducedAfterDeletion() throws Exception {
+        var wf=api(3,"POST","/workflows",Contract.object("{\"name\":\"Seeded\",\"exampleId\":\"retry-payment\"}")).data;
+        String workflow="/workflows/"+wf.get("id").asText(), scenarios=workflow+"/scenarios";
+        var create=Contract.object("""
+          {"name":"Payment latency","rules":[{"actionId":"authorize","attempt":1,"minDurationMs":20,"maxDurationMs":120,"outcome":"succeeded"}]}
+          """);
+        var scenario=api(3,"POST",scenarios,create);
+        assertEquals(201,scenario.status,scenario.toString());
+        var req=request();
+        req.putObject("experiment").put("scenarioId",scenario.data.get("scenarioId").asText()).put("revision",1).put("seed","0011223344556677");
+        var baseline=api(3,"POST",workflow+"/runs",req);
+        assertEquals(201,baseline.status,baseline.toString());
+        assertFormatThreeRun(baseline.data);
+        assertEquals(47,baseline.data.get("virtualDurationMs").asInt());
+        var conflict=req.deepCopy();
+        ((ObjectNode)conflict.get("experiment")).put("seed","ffffffffffffffff");
+        assertEquals(409,api(3,"POST",workflow+"/runs",conflict).status);
+        String scenarioPath=scenarios+"/"+scenario.data.get("scenarioId").asText();
+        var update=create.deepCopy().put("expectedRevision",1).put("name","Edited scenario");
+        var race=race(()->api(3,"PUT",scenarioPath,update),()->api(3,"PUT",scenarioPath,update));
+        assertEquals(List.of(200,409),race.stream().map(Reply::status).sorted().toList());
+        ((ObjectNode)conflict.get("experiment")).put("seed","0011223344556677").put("revision",2);
+        assertEquals(409,api(3,"POST",workflow+"/runs",conflict).status);
+        assertEquals(204,api(3,"DELETE",scenarioPath+"?expectedRevision=2",null).status);
+        assertTrue(api(3,"GET",scenarios,null).data.isEmpty());
+
+        var graph=(ObjectNode)wf.get("definition").deepCopy();
+        var extra=((ObjectNode)graph.at("/nodes/1")).deepCopy().put("id","audit").put("label","Audit");
+        extra.putObject("config").put("outcome","succeeded").put("durationMs",11);
+        graph.withArray("nodes").add(extra);
+        ((ObjectNode)graph.at("/edges/0")).put("target","audit");
+        graph.withArray("edges").addObject().put("id","from-audit").put("source","audit").put("sourcePort","next").put("target","authorize");
+        var edit=Contract.JSON.createObjectNode().put("name","Edited workflow").put("expectedRevision",1);
+        edit.set("definition",graph);
+        assertEquals(200,api(3,"PUT",workflow,edit).status);
+        assertEquals(204,api(3,"DELETE",workflow+"?expectedRevision=2",null).status);
+        assertEquals("[2,1]",api(3,"GET",workflow+"/revisions",null).data.toString());
+        String source="/runs/"+baseline.data.get("id").asText();
+        var repeat=Contract.JSON.createObjectNode().put("runId",UUID.randomUUID().toString());
+        var replay=api(3,"POST",source+"/reproduce",repeat);
+        assertEquals(201,replay.status,replay.toString());
+        assertEquals(baseline.data.get("trace"),replay.data.get("trace"));
+        assertEquals(baseline.data.get("experiment"),replay.data.get("experiment"));
+        var compare=repeat.deepCopy().put("runId",UUID.randomUUID().toString()).put("candidateRevision",2);
+        var result=api(3,"POST",source+"/compare",compare);
+        assertEquals(201,result.status,result.toString());
+        assertEquals(58,result.data.get("virtualDurationMs").asInt());
+        assertEquals(baseline.data.get("trace").valueStream().filter(e->e.has("injection")).findFirst().orElseThrow().get("injection"),
+                result.data.get("trace").valueStream().filter(e->e.has("injection")).findFirst().orElseThrow().get("injection"));
+        assertEquals(200,api(3,"POST",source+"/compare",compare).status);
+        assertEquals(404,api(3,"POST",source+"/compare",compare.deepCopy().put("runId",UUID.randomUUID().toString()).put("candidateRevision",9)).status);
     }
 
     private List<Reply> race(Callable<Reply> left,Callable<Reply> right) throws Exception {

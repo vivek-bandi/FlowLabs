@@ -48,6 +48,15 @@ public class Workflows {
         return db.sql("select * from workflows where id=? and definition->'schemaVersion'=to_jsonb(cast(? as integer))" + (lock ? " for share" : ""))
                 .params(id,version).query(this::row).optional().orElseThrow(Workflows::missing);
     }
+    public List<Long> revisions(UUID workflow) {
+        return db.sql("select revision from workflow_revisions where workflow_id=? and definition->'schemaVersion'='3'::jsonb order by revision desc")
+                .param(workflow).query(Long.class).list();
+    }
+    public Snapshot archived(UUID id,long revision) {
+        return db.sql("select name,definition from workflow_revisions where workflow_id=? and revision=? and definition->'schemaVersion'='3'::jsonb")
+                .params(id,revision).query((r,i)->new Snapshot(id,r.getString("name"),revision,Contract.object(r.getString("definition"))))
+                .optional().orElseThrow(()->new Problem(404,"REVISION_NOT_FOUND","This workflow revision was never captured."));
+    }
     public ObjectNode view(Saved saved) {
         ObjectNode doc = Contract.JSON.valueToTree(saved.snapshot());
         doc.put("createdAt",saved.createdAt()).put("updatedAt",saved.updatedAt());

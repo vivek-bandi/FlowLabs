@@ -1,0 +1,57 @@
+[
+  {
+    "seed": "0011223344556677",
+    "actionId": "authorize",
+    "lane": [],
+    "attempt": 1,
+    "bps": 0,
+    "draw": 2245,
+    "failed": false,
+    "durationMs": 47
+  },
+  {
+    "seed": "0011223344556677",
+    "actionId": "authorize",
+    "lane": [],
+    "attempt": 1,
+    "bps": 10000,
+    "draw": 2245,
+    "failed": true,
+    "durationMs": 47
+  },
+  {
+    "seed": "1234567890abcdef",
+    "actionId": "authorize",
+    "lane": [
+      "payment"
+    ],
+    "attempt": 2,
+    "bps": 5000,
+    "draw": 5884,
+    "failed": false,
+    "durationMs": 86
+  },
+  {
+    "seed": "0000000000000000",
+    "actionId": "收款",
+    "lane": [
+      "a",
+      "b"
+    ],
+    "attempt": 1,
+    "bps": 5000,
+    "draw": 8164,
+    "failed": false,
+    "durationMs": 90
+  },
+  {
+    "seed": "0011223344556677",
+    "actionId": "authorize",
+    "lane": [],
+    "attempt": 1,
+    "bps": 5000,
+    "draw": 2245,
+    "failed": true,
+    "durationMs": 47
+  }
+]

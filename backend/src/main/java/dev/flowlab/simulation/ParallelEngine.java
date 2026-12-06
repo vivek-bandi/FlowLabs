@@ -19,7 +19,7 @@ final class ParallelEngine {
             return new Visit(node,lane,List.of(cause),List.of(),phase,attempt);
         }
     }
-    private record Instance(int number,Visit visit,long started) {
+    private record Instance(int number,Visit visit,long started,ObjectNode injection) {
         String id() { return "i"+number; }
     }
     private record Task(long at,Visit visit,Instance completion) {}
@@ -33,6 +33,7 @@ final class ParallelEngine {
     private final Map<Integer,Instance> running = new TreeMap<>();
     private final Map<String,ObjectNode> outputs = new HashMap<>();
     private final ArrayNode trace = JsonNodeFactory.instance.arrayNode();
+    private final ScenarioSampler sampler;
     private final int version;
     private final Deque<Instance> compensable = new ArrayDeque<>();
     private String originalFailure, compensationOutcome = "unused";
@@ -42,6 +43,10 @@ final class ParallelEngine {
     private int nextId, traceBytes=2;
 
     ParallelEngine(Graph graph,ObjectNode input,String failAction) {
+        this(graph,input,failAction,null);
+    }
+    ParallelEngine(Graph graph,ObjectNode input,String failAction,ScenarioSampler sampler) {
+        this.sampler=sampler;
         version=graph.schemaVersion();
         this.input=input;
         this.failAction=failAction;
@@ -79,7 +84,7 @@ final class ParallelEngine {
                     enqueue(visit.next("attempt",visit.attempt(),instance.id()));
                     continue;
                 }
-                String port=resolve(visit,result);
+                String port=resolve(instance,result);
                 if (port==null) {
                     if (canRetry(visit,result)) {
                         result.put("willRetry",true);
@@ -114,12 +119,19 @@ final class ParallelEngine {
         throw new IllegalStateException("Validated parallel graph did not reach a terminal node");
     }
 
-    private String resolve(Visit visit,ObjectNode result) {
+    private String resolve(Instance instance,ObjectNode result) {
+        var visit=instance.visit();
         var node=visit.node();
         if (version==3 && node.type().equals("action")) {
             var policy=node.config().path("policy");
-            if (node.config().path("durationMs").asLong()>policy.path("timeoutMs").asLong(Long.MAX_VALUE))
+            if (requestedDuration(instance)>policy.path("timeoutMs").asLong(Long.MAX_VALUE))
                 return failure(result,"ATTEMPT_TIMEOUT","Action exceeded its virtual deadline.");
+            var injection=instance.injection();
+            if (!node.id().equals(failAction) && injection!=null && injection.has("outcome")) {
+                if (injection.get("outcome").asText().equals("failed"))
+                    return failure(result,"ACTION_FAILED","Scenario injected action failure.");
+                return Engine.publish(node,outputs,result);
+            }
             if (!node.id().equals(failAction) && visit.attempt()<=policy.path("transientFailures").asInt())
                 return failure(result,"ACTION_FAILED","Configured transient action failure.");
         }
@@ -157,9 +169,14 @@ final class ParallelEngine {
         }
     }
 
-    private long duration(Visit visit) {
+    private long requestedDuration(Instance instance) {
+        return instance.injection()!=null && instance.injection().has("durationMs")
+                ? instance.injection().get("durationMs").asLong() : instance.visit().node().config().path("durationMs").asLong();
+    }
+    private long duration(Instance instance) {
+        var visit=instance.visit();
         var config=visit.node().config();
-        long duration=config.path("durationMs").asLong();
+        long duration=requestedDuration(instance);
         if (version!=3) return duration;
         var policy=config.path("policy");
         if (!visit.phase().equals("backoff")) return Math.min(duration,policy.path("timeoutMs").asLong(Long.MAX_VALUE));
@@ -187,8 +204,10 @@ final class ParallelEngine {
         }
     }
     private Instance begin(Visit visit) {
-        var instance=new Instance(++nextId,visit,now);
+        var injection=sampler!=null && visit.phase().equals("attempt") ? sampler.evidence(visit.node().id(),visit.lane(),visit.attempt()) : null;
+        var instance=new Instance(++nextId,visit,now,injection);
         var entered=nodeEvent("node_entered",instance);
+        if(injection!=null) entered.set("injection",injection);
         var predecessors=entered.putArray("predecessors");
         visit.predecessors().forEach(predecessors::add);
         if (!visit.arrivals().isEmpty()) {
@@ -201,7 +220,7 @@ final class ParallelEngine {
     private void enter(Visit visit) {
         var instance=begin(visit);
         running.put(instance.number(),instance);
-        queue.add(new Task(now+duration(visit),visit,instance));
+        queue.add(new Task(now+duration(instance),visit,instance));
     }
 
     private Engine.Result finish(String status) {

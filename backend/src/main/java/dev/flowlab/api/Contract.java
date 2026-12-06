@@ -32,7 +32,9 @@ public class Contract {
             config.setPathType(PathType.JSON_POINTER);
             config.setFormatAssertionsEnabled(true);
             var factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
-            for (String type : List.of("CreateWorkflow","SaveWorkflow","Definition","RunRequest","Fields","RevisionRequest")) {
+            var types=new ArrayList<>(List.of("CreateWorkflow","SaveWorkflow","Definition","RunRequest","Fields","RevisionRequest"));
+            if(version==3) types.addAll(List.of("CreateScenario","SaveScenario","CompareRequest","ReproduceRequest"));
+            for (String type : types) {
                 var root = JSON.createObjectNode();
                 root.set("components",components);
                 root.put("$ref","#/components/schemas/" + type);

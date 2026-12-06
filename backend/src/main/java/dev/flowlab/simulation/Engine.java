@@ -24,6 +24,11 @@ public final class Engine {
         };
     }
 
+    public static Result experiment(Graph graph,ObjectNode input,String failAction,ScenarioSampler sampler) {
+        if(graph.schemaVersion()!=3) throw new IllegalArgumentException("Experiments require graph format 3");
+        return new ParallelEngine(graph,input,failAction,sampler).run();
+    }
+
     private ObjectNode event(String type) {
         int sequence = trace.size();
         return trace.addObject().put("seq", sequence).put("atMs", clock).put("type", type);
@@ -69,10 +74,7 @@ public final class Engine {
                     return fail(result, "FORCED_ACTION_FAILURE", "Action failure forced for this run.");
                 if (config.path("outcome").asText().equals("failed"))
                     return fail(result, "ACTION_FAILED", config.path("failureMessage").asText());
-                ObjectNode output = (ObjectNode) config.get("output");
-                if (output == null) output = JsonNodeFactory.instance.objectNode();
-                outputs.put(node.id(), output);
-                result.set("output", output);
+                return publish(node,outputs,result);
             }
             case "condition" -> {
                 var evidence = config.deepCopy();
@@ -95,6 +97,14 @@ public final class Engine {
             default -> throw new IllegalStateException("Unexpected validated node type");
         }
         return port;
+    }
+
+    static String publish(Graph.Node node,Map<String,ObjectNode> outputs,ObjectNode result) {
+        ObjectNode output=(ObjectNode)node.config().get("output");
+        if (output==null) output=JsonNodeFactory.instance.objectNode();
+        outputs.put(node.id(),output);
+        result.set("output",output);
+        return "next";
     }
 
     private static String fail(ObjectNode result, String code, String message) {
