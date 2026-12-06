@@ -935,3 +935,5 @@ pre {
 .lane-track .critical-bar { background: var(--accent); color: var(--surface); }
 .lane-track .elapsed-bar { background: var(--line); }
 .lane-track button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
+.experiment-controls { margin: 0; padding: 0; border: 0; min-width: 0; }
+.experiment-controls fieldset { min-width: 0; margin: 12px 0; padding: 10px; border: 1px solid var(--line); }

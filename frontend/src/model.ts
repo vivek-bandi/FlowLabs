@@ -86,7 +86,33 @@ export interface Decision {
   observed?: Scalar;
   result?: boolean;
 }
+export interface ScenarioRule {
+  actionId: string;
+  attempt: number;
+  outcome?: Status;
+  failureBps?: number;
+  durationMs?: number;
+  minDurationMs?: number;
+  maxDurationMs?: number;
+}
+export interface Scenario {
+  scenarioId: string;
+  revision: number;
+  name: string;
+  rules: ScenarioRule[];
+}
+export interface ExperimentRef {
+  scenarioId: string;
+  revision: number;
+  seed: string;
+}
 export interface Event {
+  injection?: {
+    rule: ScenarioRule;
+    durationMs?: number;
+    failureDraw?: number;
+    outcome?: Status;
+  };
   seq: number;
   atMs: number;
   type:
@@ -117,6 +143,7 @@ export interface Event {
   status?: Status;
 }
 export interface Run {
+  experiment?: Scenario & ExperimentRef & { samplingVersion: 1 };
   id: string;
   workflow: Snapshot;
   engineVersion: string;

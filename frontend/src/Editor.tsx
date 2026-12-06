@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, ApiError, studioLink } from "./api";
 import { Canvas } from "./Canvas";
+import { ScenarioPanel, type ScenarioSelection } from "./ScenarioPanel";
 import { Inspector } from "./Inspector";
 import { Crumb, KindIcon } from "./shared";
 import {
@@ -56,6 +57,9 @@ export function Editor({ initial }: { initial: Workflow }) {
   const [input, setInput] = useState("{}"),
     [fail, setFail] = useState(""),
     [inspected, setInspected] = useState(false);
+  const [scenario, setScenario] = useState<ScenarioSelection>({
+    blocked: false,
+  });
   const pendingKey = "flowlab:submission:" + initial.id;
   const [pending, setPending] = useState(() =>
     sessionStorage.getItem(pendingKey),
@@ -205,6 +209,8 @@ export function Editor({ initial }: { initial: Workflow }) {
       }
       if (action === "run" && pending)
         throw Error("Recover or dismiss the previous submission first.");
+      if (action === "run" && scenario.blocked)
+        throw Error("Finish the scenario settings before running.");
       const current = await persist();
       if (action === "save") {
         setInspected(true);
@@ -217,6 +223,7 @@ export function Editor({ initial }: { initial: Workflow }) {
       }
       const data = {
         expectedRevision: current.revision,
+        ...(scenario.ref ? { experiment: scenario.ref } : {}),
         input: fields,
         ...(fail ? { failActionId: fail } : {}),
       };
@@ -292,7 +299,7 @@ export function Editor({ initial }: { initial: Workflow }) {
         </button>
         <button
           className="primary"
-          disabled={busy || !!fieldError || !name.trim()}
+          disabled={busy || !!fieldError || scenario.blocked || !name.trim()}
           onClick={() => perform("run")}
         >
           <Play />
@@ -518,6 +525,15 @@ export function Editor({ initial }: { initial: Workflow }) {
                 <SlidersHorizontal />
                 <h3>Node properties</h3>
                 <p>Select a node to inspect or edit its configuration.</p>
+              </div>
+            )}
+            {graph.schemaVersion === 3 && (
+              <div hidden={mode !== "run"}>
+                <ScenarioPanel
+                  workflowId={saved.id}
+                  nodes={saved.definition.nodes}
+                  onChange={setScenario}
+                />
               </div>
             )}
             <section className="subsection">

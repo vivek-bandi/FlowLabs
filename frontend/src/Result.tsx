@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
 } from "lucide-react";
+import { ExperimentActions, ScenarioEvidence } from "./Experiments";
 import { RunTimeline } from "./RunTimeline";
 import { Canvas } from "./Canvas";
 import { api, ApiError, studioLink } from "./api";
@@ -212,6 +213,7 @@ export function Result({ run }: { run: Run }) {
               <br />
               {time(run.createdAt)}
             </p>
+            {run.traceFormatVersion === 3 && <ExperimentActions run={run} />}
             {finish?.failureInstanceId && (
               <section className="subsection">
                 <h3>Recovery summary</h3>
@@ -267,6 +269,7 @@ export function Result({ run }: { run: Run }) {
                     ) : null}
                   </dl>
                 )}
+                {entered && <ScenarioEvidence entry={entered} />}
                 {result ? (
                   <>
                     {result.type === "node_cancelled" && (

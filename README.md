@@ -70,3 +70,9 @@ In a parallel run, choose **Analyze critical path** to see the executed instance
 Choose **Reliability** in the library and **Use retry example**. Run it and open **Analyze critical path**. Select an attempt or backoff interval to inspect its timing and evidence. Under **Open current workflow**, select the payment action to edit its simulated failures, attempt budget, backoff or deadline.
 
 For a recovery example choose **New workflow** in the Reliability library and select **Payment and reservation**. Its finalization fails after both branches succeed. Open the recovery summary to inspect each compensation and the original failure. A format 2 editor offers **Create reliability copy**. [Format 3 execution rules](docs/reliability.md)
+
+## Reproduce a scenario or compare revisions
+
+In a Reliability workflow, open **Run setup → New scenario**. Choose a saved action and attempt, set a fixed duration or a sampled range, and save the scenario. The seed has 16 lowercase hexadecimal digits. Run the simulation and select an affected attempt to inspect its rule and draw.
+
+From the result, **Reproduce this run** creates a fresh run with the captured inputs. After saving another workflow revision, reopen the baseline and choose **Compare with revision**. The comparison shows timing, executed edges, terminal cause and paired action attempts. Both results remain readable after deleting their sources. [Scenario and sampling semantics](docs/scenarios.md)
